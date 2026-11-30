@@ -140,8 +140,11 @@ export async function GET(req: NextRequest) {
 
   let cloudListError: string | null = null;
   try {
-    const cloudFiles = await listStorageFiles('results', 'frame_log_');
-    for (const cf of cloudFiles) {
+    const [prefixedFiles, directRecFiles] = await Promise.all([
+      listStorageFiles('results', 'frame_log_'),
+      listStorageFiles('results', 'rec_'),
+    ]);
+    for (const cf of prefixedFiles) {
       const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
       if (!base.startsWith('frame_log_') || !base.endsWith('.json')) continue;
       const vidName = base.slice('frame_log_'.length, -'.json'.length);
@@ -153,6 +156,21 @@ export async function GET(req: NextRequest) {
         cloudKey: cf.storagePath || `results/${base}`,
         updatedMs: Math.max(prev?.updatedMs || 0, upMs),
       });
+    }
+    for (const cf of directRecFiles) {
+      const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+      if (!base.endsWith('.mp4.json') || base.endsWith('_results.json')) continue;
+      const vidName = base.slice(0, -'.json'.length);
+      if (!vidName) continue;
+      const upMs = cf.uploadedAt ? Date.parse(cf.uploadedAt) || 0 : 0;
+      const prev = allSources.get(vidName);
+      if (!prev?.cloudKey) {
+        allSources.set(vidName, {
+          localPath: prev?.localPath,
+          cloudKey: cf.storagePath || `results/${base}`,
+          updatedMs: Math.max(prev?.updatedMs || 0, upMs),
+        });
+      }
     }
   } catch (err) {
     cloudListError = err instanceof Error ? err.message : String(err);

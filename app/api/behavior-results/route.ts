@@ -390,9 +390,10 @@ export async function GET(req: NextRequest) {
         } catch {}
       }
       try {
-        const [summaryFiles, frameLogFiles] = await Promise.all([
+        const [summaryFiles, frameLogFiles, directRecFiles] = await Promise.all([
           listStorageFiles('results', 'behavior_summary_'),
           listStorageFiles('results', 'frame_log_'),
+          listStorageFiles('results', 'rec_'),
         ]);
         for (const cf of summaryFiles) {
           const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
@@ -422,6 +423,23 @@ export async function GET(req: NextRequest) {
             uploadedAt: cf.uploadedAt || prev?.uploadedAt,
             updatedMs: Math.max(prev?.updatedMs || 0, upMs),
           });
+        }
+        for (const cf of directRecFiles) {
+          const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+          if (!base.endsWith('.mp4.json') || base.endsWith('_results.json')) continue;
+          const vid = base.slice(0, -'.json'.length);
+          if (!vid) continue;
+          const upMs = cf.uploadedAt ? Date.parse(cf.uploadedAt) || 0 : 0;
+          const prev = liveLogs.get(vid);
+          if (!prev?.cloudKey) {
+            liveLogs.set(vid, {
+              ...prev,
+              localPath: prev?.localPath,
+              cloudKey: cf.storagePath || `results/${base}`,
+              uploadedAt: cf.uploadedAt || prev?.uploadedAt,
+              updatedMs: Math.max(prev?.updatedMs || 0, upMs),
+            });
+          }
         }
       } catch {}
 
@@ -692,13 +710,18 @@ export async function GET(req: NextRequest) {
       // Non-fatal: paired sensor folders and cloud frame logs still populate coverage
     }
 
-    // Also record detected video hours & filenames from cloud/local behavior_summary_* & frame_log_*
+    // Also record detected video hours & filenames from cloud/local behavior_summary_*, frame_log_*, and direct rec_*.mp4.json
     try {
-      const [sumFiles, flFiles] = await Promise.all([
+      const [sumFiles, flFiles, directRecFiles] = await Promise.all([
         listStorageFiles('results', 'behavior_summary_'),
         listStorageFiles('results', 'frame_log_'),
+        listStorageFiles('results', 'rec_'),
       ]);
-      for (const cf of [...sumFiles, ...flFiles]) {
+      const validDirectRecs = directRecFiles.filter((cf) => {
+        const b = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+        return b.endsWith('.mp4.json') && !b.endsWith('_results.json');
+      });
+      for (const cf of [...sumFiles, ...flFiles, ...validDirectRecs]) {
         const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
         const vidName = base
           .replace(/^behavior_summary_/, '')

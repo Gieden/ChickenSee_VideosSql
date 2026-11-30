@@ -263,7 +263,10 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const cloudResultFiles = await listStorageFiles('results', 'frame_log_');
+    const [cloudResultFiles, directRecFiles] = await Promise.all([
+      listStorageFiles('results', 'frame_log_'),
+      listStorageFiles('results', 'rec_'),
+    ]);
     for (const cf of cloudResultFiles) {
       const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
       if (!base.startsWith('frame_log_') || !base.endsWith('.json')) continue;
@@ -276,6 +279,21 @@ export async function GET(req: NextRequest) {
         cloudKey: cf.storagePath || `results/${base}`,
         updatedMs: Math.max(prev?.updatedMs || 0, upMs),
       });
+    }
+    for (const cf of directRecFiles) {
+      const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+      if (!base.endsWith('.mp4.json') || base.endsWith('_results.json')) continue;
+      const vidName = base.slice(0, -'.json'.length);
+      if (!vidName) continue;
+      const upMs = cf.uploadedAt ? Date.parse(cf.uploadedAt) || 0 : 0;
+      const prev = liveFrameLogVideos.get(vidName);
+      if (!prev?.cloudKey) {
+        liveFrameLogVideos.set(vidName, {
+          localPath: prev?.localPath,
+          cloudKey: cf.storagePath || `results/${base}`,
+          updatedMs: Math.max(prev?.updatedMs || 0, upMs),
+        });
+      }
     }
   } catch (err) {
     console.warn('Could not list cloud frame logs from Supabase Storage:', err);
