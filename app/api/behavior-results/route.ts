@@ -577,9 +577,26 @@ export async function GET(req: NextRequest) {
 
     const availableDates = Array.from(new Set(activeIntervals.map((i) => i.date))).sort().reverse();
 
-    // Build per-date session time slots & full-day (7:00 AM – 5:00 PM) video detection coverage
+    // Build per-date session time slots, full-day (7:00 AM – 5:00 PM) video detection coverage,
+    // and the exact list of processed videos included for each day (for user verification).
     const sessionTimesMap = new Map<string, Map<string, SessionTimeSlot>>();
     const detectedHoursByDate = new Map<string, Set<number>>();
+    interface ProcessedVideoEntry {
+      video: string;
+      timeLabel: string;
+      hour: number | null;
+      source: string;
+      processedAt: string | null;
+    }
+    const videosMapByDate = new Map<string, Map<string, ProcessedVideoEntry>>();
+
+    const formatHourClock = (h: number | null, m = 0): string => {
+      if (h === null || !Number.isInteger(h) || h < 0 || h > 23) return 'Time n/a';
+      const period = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:${String(Math.max(0, Math.min(59, m))).padStart(2, '0')} ${period}`;
+    };
+
     const recordDetectedHour = (dateStr: string | null | undefined, hr: number) => {
       const norm = dateStr ? normalizeIsoDate(dateStr) : null;
       if (!norm || !Number.isInteger(hr) || hr < 0 || hr > 23) return;
@@ -589,6 +606,35 @@ export async function GET(req: NextRequest) {
         detectedHoursByDate.set(norm, set);
       }
       set.add(hr);
+    };
+
+    const recordDayVideo = (
+      dateStr: string | null | undefined,
+      videoName: string,
+      hour: number | null,
+      minute: number,
+      source: string,
+      processedAt: string | null,
+    ) => {
+      const norm = dateStr ? normalizeIsoDate(dateStr) : null;
+      const cleanName = (videoName || '').trim();
+      if (!norm || !cleanName) return;
+      let byVid = videosMapByDate.get(norm);
+      if (!byVid) {
+        byVid = new Map();
+        videosMapByDate.set(norm, byVid);
+      }
+      const key = cleanName.toLowerCase();
+      const existing = byVid.get(key);
+      if (!existing || (existing.hour === null && hour !== null)) {
+        byVid.set(key, {
+          video: cleanName,
+          timeLabel: formatHourClock(hour, minute),
+          hour,
+          source,
+          processedAt: processedAt || existing?.processedAt || null,
+        });
+      }
     };
 
     try {
@@ -615,17 +661,29 @@ export async function GET(req: NextRequest) {
         const hourSlot = String(row[2] || '');
         const videoPath = String(row[8] || '');
         const videoFilename = String(row[9] || '');
+        const completedAt = row[10] ? String(row[10]) : row[11] ? String(row[11]) : null;
+        const chunkMs = parseTimestampMs(completedAt || '');
         const parsedFolder = parseRecFolderDateTime(videoPath) || parseRecFolderDateTime(videoFilename);
+        const displayVid = videoFilename || (videoPath ? path.basename(videoPath) : '');
         if (parsedFolder) {
+          if (isItemArchivedByDate(parsedFolder.date, chunkMs, archivedCutoffs)) continue;
           addSessionTime(sessionTimesMap, parsedFolder.date, parsedFolder.hour, parsedFolder.minute, parsedFolder.folderName);
           recordDetectedHour(parsedFolder.date, parsedFolder.hour);
+          if (displayVid) {
+            recordDayVideo(parsedFolder.date, displayVid, parsedFolder.hour, parsedFolder.minute, 'Local DB', completedAt);
+          }
         } else {
           const normDate = normalizeIsoDate(rawDate);
           const h = Number.parseInt(hourSlot, 10);
-          if (normDate && Number.isInteger(h) && h >= 0 && h < 24) {
-            recordDetectedHour(normDate, h);
-            if (!sessionTimesMap.has(normDate)) {
-              addSessionTime(sessionTimesMap, normDate, h, 0);
+          if (normDate && !isItemArchivedByDate(normDate, chunkMs, archivedCutoffs)) {
+            if (Number.isInteger(h) && h >= 0 && h < 24) {
+              recordDetectedHour(normDate, h);
+              if (!sessionTimesMap.has(normDate)) {
+                addSessionTime(sessionTimesMap, normDate, h, 0);
+              }
+            }
+            if (displayVid) {
+              recordDayVideo(normDate, displayVid, Number.isInteger(h) ? h : null, 0, 'Local DB', completedAt);
             }
           }
         }
@@ -634,7 +692,7 @@ export async function GET(req: NextRequest) {
       // Non-fatal: paired sensor folders and cloud frame logs still populate coverage
     }
 
-    // Also record detected video hours from cloud/local behavior_summary_* & frame_log_* filenames
+    // Also record detected video hours & filenames from cloud/local behavior_summary_* & frame_log_*
     try {
       const [sumFiles, flFiles] = await Promise.all([
         listStorageFiles('results', 'behavior_summary_'),
@@ -642,10 +700,32 @@ export async function GET(req: NextRequest) {
       ]);
       for (const cf of [...sumFiles, ...flFiles]) {
         const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+        const vidName = base
+          .replace(/^behavior_summary_/, '')
+          .replace(/^frame_log_/, '')
+          .replace(/\.json$/i, '');
+        const upIso = cf.uploadedAt || null;
+        const upMs = upIso ? Date.parse(upIso) || 0 : 0;
         const parsed = parseRecFolderDateTime(base);
         if (parsed) {
+          if (isItemArchivedByDate(parsed.date, upMs, archivedCutoffs)) continue;
           addSessionTime(sessionTimesMap, parsed.date, parsed.hour, parsed.minute, parsed.folderName);
           recordDetectedHour(parsed.date, parsed.hour);
+          recordDayVideo(parsed.date, vidName || base, parsed.hour, parsed.minute, 'Cloud Sync', upIso);
+        } else if (upIso && vidName) {
+          const fallbackDate = normalizeIsoDate(upIso.slice(0, 10));
+          const hr = Number.parseInt(upIso.slice(11, 13), 10);
+          const mn = Number.parseInt(upIso.slice(14, 16), 10);
+          if (fallbackDate && !isItemArchivedByDate(fallbackDate, upMs, archivedCutoffs)) {
+            recordDayVideo(
+              fallbackDate,
+              vidName,
+              Number.isInteger(hr) ? hr : null,
+              Number.isInteger(mn) ? mn : 0,
+              'Cloud Sync',
+              upIso,
+            );
+          }
         }
       }
     } catch {
@@ -700,6 +780,13 @@ export async function GET(req: NextRequest) {
       };
     }
 
+    const videosByDate: Record<string, ProcessedVideoEntry[]> = {};
+    for (const [d, vidMap] of Array.from(videosMapByDate.entries())) {
+      videosByDate[d] = Array.from(vidMap.values()).sort(
+        (a, b) => (a.hour ?? 99) - (b.hour ?? 99) || a.video.localeCompare(b.video),
+      );
+    }
+
     return NextResponse.json(
       {
         success: true,
@@ -709,6 +796,7 @@ export async function GET(req: NextRequest) {
         archivedDates: Array.from(archivedSet),
         sessionTimesByDate,
         dayCoverageByDate,
+        videosByDate,
         intervals: filtered,
       },
       {
