@@ -199,7 +199,7 @@ class ZampenYOLOTracker:
                 cam_roi = infer_frame[0:cam_h, 0:w]
                 lab = cv2.cvtColor(cam_roi, cv2.COLOR_BGR2LAB)
                 l_ch, a_ch, b_ch = cv2.split(lab)
-                clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8))
+                clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
                 l_eq = clahe.apply(l_ch)
                 infer_frame[0:cam_h, 0:w] = cv2.cvtColor(cv2.merge((l_eq, a_ch, b_ch)), cv2.COLOR_LAB2BGR)
             except Exception:
@@ -378,6 +378,7 @@ class ZampenYOLOTracker:
         getattr(self, "track_saddle_conf", {}).clear()
         getattr(self, "_rooster_display_map", {}).clear()
         getattr(self, "_rooster_positions", {}).clear()
+        getattr(self, "_last_confirmed_bird_dets", {}).clear()
         self._next_rooster_id = 6
 
         predictor = getattr(self.model, "predictor", None)
@@ -1033,6 +1034,7 @@ class ZampenYOLOTracker:
             )[0]
 
         birds: List[TrackedDetection] = []
+        borderline_birds: List[TrackedDetection] = []
         feeders: List[TrackedDetection] = []
         drinkers: List[TrackedDetection] = []
         saddle_dets: List[Tuple[List[int], str, float]] = []
@@ -1075,8 +1077,26 @@ class ZampenYOLOTracker:
                 )
                 if confidence < saddle_gate:
                     continue
-            if not is_saddle and not is_equip and not is_head and confidence < self.MIN_DETECTION_CONFIDENCE:
-                continue
+            is_bird_cls = class_name in ("Chicken", "Rooster") or class_name.startswith("Hen")
+            if not is_saddle and not is_equip and not is_head:
+                if is_bird_cls and confidence < self.MIN_DETECTION_CONFIDENCE:
+                    if confidence >= 0.22:
+                        bx1, by1, bx2, by2 = [int(v) for v in box]
+                        bw, bh = bx2 - bx1, by2 - by1
+                        bcx, bcy = (bx1 + bx2) // 2, (by1 + by2) // 2
+                        if 16 <= bw <= 165 and 16 <= bh <= 165 and self._is_inside_pen_roi(bcx, bcy, frame_w, cam_h):
+                            borderline_birds.append(TrackedDetection(
+                                box=[bx1, by1, bx2, by2],
+                                centroid=(bcx, bcy),
+                                confidence=confidence,
+                                class_id=cls_id,
+                                class_name=class_name,
+                                track_id=track_id,
+                                bird_label=class_name,
+                            ))
+                    continue
+                if confidence < self.MIN_DETECTION_CONFIDENCE:
+                    continue
             x1, y1, x2, y2 = [int(v) for v in box]
             cx, cy = int((x1 + x2) / 2), int((y1 + y2) / 2)
             if not self._is_inside_pen_roi(cx, cy, frame_w, cam_h):
@@ -1182,15 +1202,19 @@ class ZampenYOLOTracker:
                                         bird_label="Drinker",
                                     ))
                             elif r_name in ("Chicken", "Rooster"):
-                                # Primary gate: MIN_DETECTION_CONFIDENCE (0.45).
-                                # When fewer than expected_birds (6) are detected inside the pen ROI,
-                                # allow recovering shadowed/corner birds down to 0.34 (capped at expected_birds).
-                                deficit_gate = (
-                                    min(self.MIN_DETECTION_CONFIDENCE, 0.34)
-                                    if len(birds) < expected_birds
-                                    else self.MIN_DETECTION_CONFIDENCE
+                                rbw, rbh = rx2 - rx1, ry2 - ry1
+                                if not (16 <= rbw <= 165 and 16 <= rbh <= 165):
+                                    continue
+                                r_det = TrackedDetection(
+                                    box=[rx1, ry1, rx2, ry2],
+                                    centroid=(rcx, rcy),
+                                    confidence=r_confidence,
+                                    class_id=r_cls,
+                                    class_name=r_name,
+                                    track_id=None,
+                                    bird_label=r_name,
                                 )
-                                if r_confidence >= deficit_gate:
+                                if r_confidence >= self.MIN_DETECTION_CONFIDENCE:
                                     if not any(
                                         self._is_duplicate_bird_box(
                                             [rx1, ry1, rx2, ry2], b.box,
@@ -1198,17 +1222,94 @@ class ZampenYOLOTracker:
                                         )
                                         for b in birds
                                     ):
-                                        birds.append(TrackedDetection(
-                                            box=[rx1, ry1, rx2, ry2],
-                                            centroid=((rx1 + rx2) // 2, (ry1 + ry2) // 2),
-                                            confidence=r_confidence,
-                                            class_id=r_cls,
-                                            class_name=r_name,
-                                            track_id=None,
-                                            bird_label=r_name,
-                                        ))
+                                        birds.append(r_det)
+                                elif r_confidence >= 0.22:
+                                    borderline_birds.append(r_det)
+                    # If still below expected flock count, also harvest borderline CLAHE predict boxes
+                    # (ByteTrack suppresses low-conf un-tracked birds in dark corners/behind center beam).
+                    if len(birds) < expected_birds:
+                        clahe_res = equip_model.predict(
+                            infer_frame,
+                            conf=0.22,
+                            iou=self.iou,
+                            imgsz=self.imgsz,
+                            device=self.device,
+                            verbose=False,
+                        )[0]
+                        if clahe_res.boxes is not None and len(clahe_res.boxes) > 0:
+                            for cb, cc, ccl in zip(
+                                clahe_res.boxes.xyxy.cpu().numpy(),
+                                clahe_res.boxes.conf.cpu().numpy(),
+                                clahe_res.boxes.cls.int().cpu().tolist(),
+                            ):
+                                cname = self.class_map.get(ccl, "")
+                                if cname not in ("Chicken", "Rooster"):
+                                    continue
+                                cconf = float(cc)
+                                cx1, cy1, cx2, cy2 = [int(v) for v in cb]
+                                cbw, cbh = cx2 - cx1, cy2 - cy1
+                                ccx, ccy = (cx1 + cx2) // 2, (cy1 + cy2) // 2
+                                if not (16 <= cbw <= 165 and 16 <= cbh <= 165):
+                                    continue
+                                if not self._is_inside_pen_roi(ccx, ccy, frame_w, cam_h):
+                                    continue
+                                c_det = TrackedDetection(
+                                    box=[cx1, cy1, cx2, cy2],
+                                    centroid=(ccx, ccy),
+                                    confidence=cconf,
+                                    class_id=ccl,
+                                    class_name=cname,
+                                    track_id=None,
+                                    bird_label=cname,
+                                )
+                                if cconf >= self.MIN_DETECTION_CONFIDENCE:
+                                    if not any(
+                                        self._is_duplicate_bird_box(
+                                            c_det.box, b.box,
+                                            iou_thresh=0.42, iomin_thresh=0.80, nested_iou_thresh=0.30,
+                                        )
+                                        for b in birds
+                                    ):
+                                        birds.append(c_det)
+                                elif cconf >= 0.22:
+                                    borderline_birds.append(c_det)
             except Exception:
                 pass
+
+        # Deficit-only borderline bird recovery (from both CLAHE + RAW passes):
+        # When fewer than expected_birds (6) are detected inside the pen ROI, recover genuine
+        # shadowed/wall/beam-occluded birds (0.22..0.45), strictly capped at expected_birds.
+        if len(birds) < expected_birds and borderline_birds:
+            recent_positions = [
+                pos for pos, f_seen in getattr(self, "short_track_positions", {}).values()
+                if 1 <= (self.processed_frame_count - f_seen) <= 12
+            ]
+            def _borderline_priority(cand: TrackedDetection) -> Tuple[int, float]:
+                near_recent = (
+                    cand.track_id is not None
+                    or any(math.hypot(cand.centroid[0] - p[0], cand.centroid[1] - p[1]) <= 65.0 for p in recent_positions)
+                )
+                return (1 if near_recent else 0, cand.confidence)
+
+            for cand in sorted(borderline_birds, key=_borderline_priority, reverse=True):
+                if len(birds) >= expected_birds:
+                    break
+                near_recent = (
+                    cand.track_id is not None
+                    or any(math.hypot(cand.centroid[0] - p[0], cand.centroid[1] - p[1]) <= 65.0 for p in recent_positions)
+                )
+                min_gate = 0.22 if near_recent else 0.26
+                if cand.confidence < min_gate:
+                    continue
+                if any(
+                    self._is_duplicate_bird_box(
+                        cand.box, b.box,
+                        iou_thresh=0.38, iomin_thresh=0.78, nested_iou_thresh=0.28,
+                    )
+                    for b in birds
+                ):
+                    continue
+                birds.append(cand)
 
         # Run dedicated 1-class Head detector (head_detector.pt) when available
         head_model = getattr(self, "_head_model", None)
@@ -2004,6 +2105,58 @@ class ZampenYOLOTracker:
                     class_name="Head",
                     track_id=matched_tid,
                     bird_label="Head",
+                ))
+
+        # Anti-flicker short-term coasting (<= 6 processed frames):
+        # Prevents confirmed birds (H1..H5, R1) from blinking off/on when momentarily hidden
+        # behind the center wooden beam, feeder, or deep wall shadows.
+        if not hasattr(self, "_last_confirmed_bird_dets"):
+            self._last_confirmed_bird_dets: Dict[int, Tuple[TrackedDetection, int]] = {}
+        live_confirmed_ids = set()
+        for b in birds:
+            if b.track_id in (1, 2, 3, 4, 5, 6) and (b.bird_label.startswith("Hen") or b.bird_label == "Rooster"):
+                live_confirmed_ids.add(b.track_id)
+                self._last_confirmed_bird_dets[b.track_id] = (b, self.processed_frame_count)
+
+        if len(birds) < expected_birds:
+            for cid in (1, 2, 3, 4, 5, 6):
+                if len(birds) >= expected_birds:
+                    break
+                if cid in live_confirmed_ids:
+                    continue
+                prev_entry = self._last_confirmed_bird_dets.get(cid)
+                if not prev_entry:
+                    continue
+                prev_det, prev_frame = prev_entry
+                gap = self.processed_frame_count - prev_frame
+                if not (1 <= gap <= 6):
+                    continue
+                vx, vy = getattr(self, "short_track_velocities", {}).get(cid, (0.0, 0.0))
+                step = min(gap, 2)
+                dx = int(round(max(-12.0, min(12.0, vx * step))))
+                dy = int(round(max(-12.0, min(12.0, vy * step))))
+                px1 = max(0, min(frame_w - 2, prev_det.box[0] + dx))
+                py1 = max(0, min(cam_h - 2, prev_det.box[1] + dy))
+                px2 = max(px1 + 1, min(frame_w - 1, prev_det.box[2] + dx))
+                py2 = max(py1 + 1, min(cam_h - 1, prev_det.box[3] + dy))
+                pcx, pcy = (px1 + px2) // 2, (py1 + py2) // 2
+                if not self._is_inside_pen_roi(pcx, pcy, frame_w, cam_h):
+                    continue
+                coasted_box = [px1, py1, px2, py2]
+                if any(
+                    self._box_iou(coasted_box, b.box) >= 0.30
+                    or math.hypot(pcx - b.centroid[0], pcy - b.centroid[1]) < 22.0
+                    for b in birds
+                ):
+                    continue
+                birds.append(TrackedDetection(
+                    box=coasted_box,
+                    centroid=(pcx, pcy),
+                    confidence=round(max(0.35, prev_det.confidence * (0.94 ** gap)), 3),
+                    class_id=prev_det.class_id,
+                    class_name=prev_det.class_name,
+                    track_id=cid,
+                    bird_label=prev_det.bird_label,
                 ))
 
         return TrackerFrameOutput(
