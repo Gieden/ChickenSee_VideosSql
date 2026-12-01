@@ -2748,31 +2748,7 @@ export default function DashboardPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h1 className="text-sm font-bold tracking-tight text-slate-900 sm:text-lg">ChickenSee Portal</h1>
-                <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-semibold text-emerald-600 border border-emerald-500/20 sm:text-[10px]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Optiplex Live
-                </span>
-                {queueError ? (
-                  <span className="flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-600 border border-red-500/20">
-                    Queue status unavailable
-                  </span>
-                ) : queueStatus?.source_stale ? (
-                  <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-500/20">
-                    Desktop sync delayed
-                  </span>
-                ) : queueStatus?.is_queueing ? (
-                  <span className="max-w-[150px] truncate flex items-center gap-1.5 rounded-full bg-orange-500/10 px-2 py-0.5 text-[9px] font-semibold text-orange-700 border border-orange-500/30 animate-pulse sm:max-w-none sm:px-2.5 sm:text-[10px]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-orange-600" />
-                    Queueing: {queueStatus.active_video ? `${queueStatus.active_video} (${queueStatus.active_progress ?? 0}%)` : `${queueStatus.summary.queued} queued`}
-                  </span>
-                ) : (
-                  <span className="hidden sm:flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500 border border-slate-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                    Queue Idle
-                  </span>
-                )}
               </div>
-              <p className="text-xs text-slate-400 hidden sm:block">Supabase Storage &amp; SQLite Bridge</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
@@ -2932,40 +2908,23 @@ export default function DashboardPage() {
             <button onClick={() => handleTabChange('sensors')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'sensors' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
               <Radio className="h-4 w-4" />
               <span>Sensor Monitoring</span>
-              <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Live
-              </span>
             </button>
             <button onClick={() => handleTabChange('results')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'results' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
               <BarChart2 className="h-4 w-4" />
               <span>Behavior Results</span>
-              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">{behaviorResultsCount}</span>
             </button>
             <button onClick={() => handleTabChange('queue')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'queue' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
               <ListFilter className="h-4 w-4" />
               <span>Detection Queue</span>
-              {queueError ? (
-                <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] text-red-600 border border-red-500/20">Unavailable</span>
-              ) : queueStatus?.is_queueing ? (
-                <span className="flex items-center gap-1 rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-bold text-orange-700 border border-orange-500/30">
-                  <span className="h-1.5 w-1.5 rounded-full bg-orange-600 animate-pulse" />
-                  Queueing ({(queueStatus.summary?.processing || 0) + (queueStatus.summary?.queued || 0)})
-                </span>
-              ) : (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">Idle</span>
-              )}
             </button>
 
             <button onClick={() => handleTabChange('datasets')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'datasets' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
               <FileSpreadsheet className="h-4 w-4" />
               <span>Research Logs</span>
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">4 Sheets</span>
             </button>
             <button onClick={() => handleTabChange('testing')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'testing' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
               <FlaskConical className="h-4 w-4" />
               <span>Testing</span>
-              <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">Audit</span>
             </button>
             {isAdminUser && (
               <button onClick={() => handleTabChange('staff')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'staff' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>

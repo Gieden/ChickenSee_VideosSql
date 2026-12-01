@@ -383,66 +383,13 @@ export default function SensorLiveMonitoringTab({
       {/* ── HEADER STRIP ── */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          {/* Title & status */}
-          <div className="flex items-start gap-3.5">
+          {/* Title */}
+          <div className="flex items-center gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-md shadow-orange-500/20">
               <Radio className="h-6 w-6 animate-pulse" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-xl font-bold tracking-tight text-slate-900">Sensor Live Monitoring</h2>
-
-                {realtimeStatus === 'connected' && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                    <span className="relative flex h-2 w-2">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                    </span>
-                    Realtime Stream Active
-                  </span>
-                )}
-
-                {realtimeStatus === 'connecting' && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-                    Connecting…
-                  </span>
-                )}
-
-                {realtimeStatus === 'disconnected' && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                    Polling ({autoRefreshSec > 0 ? `${autoRefreshSec}s` : 'Manual'})
-                  </span>
-                )}
-
-                {realtimePacketsReceived > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                    <Zap className="h-3 w-3" />
-                    {realtimePacketsReceived} live events
-                  </span>
-                )}
-
-                {readings.length > 0 && (
-                  (() => {
-                    const latestMs = new Date(readings[0].recorded_at).getTime();
-                    const isStale = !isNaN(latestMs) && now - latestMs > 5 * 60 * 1000;
-                    return isStale ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800" title="Physical sensor hardware has not uploaded a new record recently. The dashboard will automatically update the second a new packet is sent.">
-                        <span className="h-2 w-2 rounded-full bg-amber-500" />
-                        Hardware Idle ({formatRelativeTime(readings[0].recorded_at)})
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                        Transmitting Live
-                      </span>
-                    );
-                  })()
-                )}
-              </div>
-              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-                Real-time poultry house environmental telemetry — automatically streams the moment data arrives.
-              </p>
+              <h2 className="text-xl font-bold tracking-tight text-slate-900">Sensor Live Monitoring</h2>
             </div>
           </div>
 
@@ -471,26 +418,8 @@ export default function SensorLiveMonitoringTab({
         </div>
 
         {/* Status strip */}
-        <div className="mt-4 flex flex-wrap items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-700">Source:</span>
-              <span>Supabase Cloud PostgreSQL</span>
-            </span>
-            <span>·</span>
-            <span className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-700">Table:</span>
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-orange-600">
-                public.sensor_logs
-              </code>
-            </span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              <span>24h Auto-Retention (Previous-Day Prune)</span>
-            </span>
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 sm:mt-0 text-slate-400">
+        <div className="mt-4 flex flex-wrap items-center justify-end border-t border-slate-100 pt-3 text-xs text-slate-500">
+          <div className="flex items-center gap-1.5 text-slate-400">
             <span>Sync:</span>
             <span className="font-semibold text-slate-700">
               {lastSyncTime ? lastSyncTime.toLocaleTimeString() : 'Waiting…'}
