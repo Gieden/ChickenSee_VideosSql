@@ -112,12 +112,12 @@ const dateLabelCache = new WeakMap<QueueItem, string>();
 
 function formatQueueAge(totalSeconds: number): string {
   const days = Math.floor(totalSeconds / 86400);
-  const hrs  = Math.floor((totalSeconds % 86400) / 3600);
+  const hrs = Math.floor((totalSeconds % 86400) / 3600);
   const mins = Math.floor((totalSeconds % 3600) / 60);
   const secs = totalSeconds % 60;
   const parts: string[] = [];
   if (days > 0) parts.push(`${days}d`);
-  if (hrs  > 0 || days > 0) parts.push(`${hrs}h`);
+  if (hrs > 0 || days > 0) parts.push(`${hrs}h`);
   if (mins > 0 || hrs > 0 || days > 0) parts.push(`${mins}m`);
   parts.push(`${secs}s`);
   return parts.join(' ');
@@ -346,10 +346,10 @@ interface VideoAnalysis {
 function getHeatStressColor(level: string | null | undefined): { bg: string; text: string; border: string; badge: string } {
   switch ((level || '').toLowerCase()) {
     case 'emergency': return { bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200', badge: 'bg-red-600' };
-    case 'severe':    return { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', badge: 'bg-orange-500' };
-    case 'moderate':  return { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', badge: 'bg-amber-400' };
-    case 'normal':    return { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', badge: 'bg-emerald-500' };
-    default:          return { bg: 'bg-slate-50', text: 'text-slate-500', border: 'border-slate-200', badge: 'bg-slate-400' };
+    case 'severe': return { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', badge: 'bg-orange-500' };
+    case 'moderate': return { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', badge: 'bg-amber-400' };
+    case 'normal': return { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', badge: 'bg-emerald-500' };
+    default: return { bg: 'bg-slate-50', text: 'text-slate-500', border: 'border-slate-200', badge: 'bg-slate-400' };
   }
 }
 
@@ -431,22 +431,19 @@ function LiveSensorStatusPanel({ sensor, summary, dbName }: {
             {metrics.map(({ label, icon, value, unit, warn }) => (
               <div
                 key={label}
-                className={`rounded-lg border p-2.5 transition-colors ${
-                  warn
+                className={`rounded-lg border p-2.5 transition-colors ${warn
                     ? 'border-amber-200 bg-amber-50'
                     : 'border-slate-100 bg-white'
-                }`}
+                  }`}
               >
-                <div className={`flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide ${
-                  warn ? 'text-amber-600' : 'text-slate-400'
-                }`}>
+                <div className={`flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide ${warn ? 'text-amber-600' : 'text-slate-400'
+                  }`}>
                   {icon}
                   {label}
                   {warn && <AlertTriangle className="h-2.5 w-2.5 ml-auto" />}
                 </div>
-                <div className={`mt-1 text-xl font-extrabold ${
-                  value == null ? 'text-slate-300' : warn ? 'text-amber-700' : 'text-slate-900'
-                }`}>
+                <div className={`mt-1 text-xl font-extrabold ${value == null ? 'text-slate-300' : warn ? 'text-amber-700' : 'text-slate-900'
+                  }`}>
                   {value ?? '—'}
                   {value != null && <span className="ml-0.5 text-xs font-normal text-slate-500">{unit}</span>}
                 </div>
@@ -719,8 +716,8 @@ const QueueRow = React.memo(function QueueRow({ item }: { item: QueueItem }) {
   const timeStr = item.completed_at
     ? new Date(item.completed_at).toLocaleTimeString()
     : item.created_at
-    ? new Date(item.created_at).toLocaleTimeString()
-    : '—';
+      ? new Date(item.created_at).toLocaleTimeString()
+      : '—';
 
   return (
     <tr className="hover:bg-slate-50/70 transition-colors">
@@ -973,11 +970,10 @@ function DetectionQueueList({
                   key={st}
                   type="button"
                   onClick={() => setQueueStatusFilter(st)}
-                  className={`min-h-9 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                    isActive
+                  className={`min-h-9 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${isActive
                       ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/20'
                       : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-800'
-                  }`}
+                    }`}
                 >
                   {st}
                 </button>
@@ -1192,6 +1188,7 @@ export default function DashboardPage() {
     setVisitedTabs((prev) => (prev[activeTab] ? prev : { ...prev, [activeTab]: true }));
   }, [activeTab]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<Record<string, boolean>>({});
   const [latestLiveSensor, setLatestLiveSensor] = useState<{
     id?: number;
@@ -1202,12 +1199,13 @@ export default function DashboardPage() {
     sound_db?: number | null;
   } | null>(null);
   const notificationsRef = useRef<HTMLDivElement | null>(null);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem('chickensee_read_notifications');
       if (saved) setReadNotificationIds(JSON.parse(saved));
-    } catch {}
+    } catch { }
   }, []);
 
   const markNotificationsRead = useCallback((ids: string[]) => {
@@ -1216,7 +1214,7 @@ export default function DashboardPage() {
       for (const id of ids) next[id] = true;
       try {
         localStorage.setItem('chickensee_read_notifications', JSON.stringify(next));
-      } catch {}
+      } catch { }
       return next;
     });
   }, []);
@@ -1233,7 +1231,7 @@ export default function DashboardPage() {
         if (!cancelled && json.success && Array.isArray(json.data) && json.data.length > 0) {
           setLatestLiveSensor(json.data[0]);
         }
-      } catch {}
+      } catch { }
     };
     pollLatestSensor();
     const t = setInterval(pollLatestSensor, 60_000);
@@ -1249,15 +1247,18 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (!notificationsOpen) return;
+    if (!notificationsOpen && !accountMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (notificationsRef.current && !notificationsRef.current.contains(e.target as Node)) {
+      if (notificationsOpen && notificationsRef.current && !notificationsRef.current.contains(e.target as Node)) {
         setNotificationsOpen(false);
+      }
+      if (accountMenuOpen && accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [notificationsOpen]);
+  }, [notificationsOpen, accountMenuOpen]);
 
   // ── Signed-in user (role drives which tabs are available) ──
   const [sessionUser, setSessionUser] = useState<{ username: string; name: string; role: 'admin' | 'staff' } | null>(null);
@@ -1935,7 +1936,7 @@ export default function DashboardPage() {
       case 'inactivity':
         return birds.length
           ? birds.reduce((sum, bird) => sum + (bird.inactivity_s || 0), 0) /
-            (durationSeconds * birds.length) * 100
+          (durationSeconds * birds.length) * 100
           : 0;
       case 'pecking':
         return birds.reduce((sum, bird) => sum + (bird.pecking_aggressor_count || 0), 0);
@@ -2046,11 +2047,11 @@ export default function DashboardPage() {
   const trendYEnd = chartMeanY + trendSlope * (chartXMax - chartMeanX);
   const trendLine = chartPoints.length >= 3
     ? {
-        x1: 66,
-        x2: 716,
-        y1: 244 - ((trendYStart - chartYMin) / chartYRange) * 190,
-        y2: 244 - ((trendYEnd - chartYMin) / chartYRange) * 190,
-      }
+      x1: 66,
+      x2: 716,
+      y1: 244 - ((trendYStart - chartYMin) / chartYRange) * 190,
+      y2: 244 - ((trendYEnd - chartYMin) / chartYRange) * 190,
+    }
     : null;
 
   // ── Results Dashboard Computations ──
@@ -2121,11 +2122,11 @@ export default function DashboardPage() {
   const dominantBehavior = totalStressEvents > 0
     ? [...behaviorList].sort((a, b) => b.count - a.count)[0]
     : {
-        name: 'Normal Activity',
-        count: 0,
-        share: '0.0',
-        desc: 'No stress or aggressive pecking behaviors detected during the selected reporting window. Flock displays healthy baseline activity.',
-      };
+      name: 'Normal Activity',
+      count: 0,
+      share: '0.0',
+      desc: 'No stress or aggressive pecking behaviors detected during the selected reporting window. Flock displays healthy baseline activity.',
+    };
 
   function exportReportImage(format: 'png' | 'jpeg') {
     const canvas = document.createElement('canvas');
@@ -2748,30 +2749,33 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             {/* Notification Bell Dropdown */}
             <div ref={notificationsRef} className="relative">
               <button
                 type="button"
                 aria-label="Notifications"
+                aria-expanded={notificationsOpen}
                 title="Notifications"
-                onClick={() => setNotificationsOpen((prev) => !prev)}
-                className={`relative flex min-h-10 min-w-10 items-center justify-center rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                  notificationsOpen
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setNotificationsOpen((prev) => !prev);
+                }}
+                className={`relative flex h-9 w-9 items-center justify-center rounded-xl border text-xs font-medium shadow-2xs transition ${notificationsOpen
                     ? 'border-orange-300 bg-orange-50 text-orange-700'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700'
-                }`}
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
               >
                 <Bell className="h-4 w-4" />
                 {unreadNotificationsCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-600 px-1 text-[9px] font-bold text-white shadow-xs">
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-600 px-1 text-[9px] font-bold text-white ring-2 ring-white">
                     {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
                   </span>
                 )}
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-96 max-w-[92vw] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+                <div className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
                   <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                       <Bell className="h-3.5 w-3.5 text-orange-600" />
@@ -2792,7 +2796,7 @@ export default function DashboardPage() {
                       </button>
                     )}
                   </div>
-                  <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
+                  <div className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto sm:max-h-96">
                     {systemNotifications.length === 0 ? (
                       <div className="px-4 py-6 text-center text-xs text-slate-400">
                         All clear — no alerts or pending events.
@@ -2825,9 +2829,8 @@ export default function DashboardPage() {
                               handleTabChange(notif.tab);
                               setNotificationsOpen(false);
                             }}
-                            className={`flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-slate-50 ${
-                              isUnread ? 'bg-orange-50/40' : 'bg-white'
-                            }`}
+                            className={`flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-slate-50 ${isUnread ? 'bg-orange-50/40' : 'bg-white'
+                              }`}
                           >
                             <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
                             <div className="min-w-0 flex-1">
@@ -2848,55 +2851,162 @@ export default function DashboardPage() {
               )}
             </div>
 
-            {sessionUser && (
-              <div
-                title={`Signed in as ${sessionUser.username}`}
-                className={`hidden items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold sm:flex ${
-                  isAdminUser
-                    ? 'border-orange-200 bg-orange-50 text-orange-700'
-                    : 'border-blue-200 bg-blue-50 text-blue-700'
-                }`}
-              >
-                {isAdminUser ? <ShieldCheck className="h-3.5 w-3.5" /> : <Users className="h-3.5 w-3.5" />}
-                <span className="max-w-[120px] truncate">{sessionUser.name}</span>
-                <span className="rounded-full bg-white/70 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">
-                  {isAdminUser ? 'Admin' : 'Staff'}
-                </span>
-              </div>
-            )}
-
-            {isAdminUser && (
+            {/* Desktop Action Controls (uniform h-9, cohesive light theme) */}
+            <div className="hidden items-center gap-2 sm:flex">
               <button
                 type="button"
-                onClick={() => handleTabChange('settings')}
-                aria-label="Admin Settings"
-                title="Settings"
-                className={`flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                  activeTab === 'settings'
-                    ? 'border-orange-400 bg-orange-100 text-orange-800 shadow-xs'
-                    : 'border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700'
-                }`}
+                aria-label="Refresh current page"
+                title="Refresh"
+                onClick={refreshAll}
+                disabled={isRefreshing}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
               >
-                <Settings className="h-4 w-4" />
-                <span className="hidden md:inline">Settings</span>
+                <RefreshCw className={`h-3.5 w-3.5 text-slate-500 ${isRefreshing ? 'animate-spin text-orange-600' : ''}`} />
+                <span className="hidden md:inline">Refresh</span>
               </button>
-            )}
 
-            <button aria-label="Refresh current page" onClick={refreshAll} disabled={isRefreshing} className="flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/60 px-2 sm:px-3 sm:py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white">
-              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-            <button
-              onClick={() => {
-                setLogoutError(null);
-                setShowLogoutConfirm(true);
-              }}
-              aria-label="Sign out"
-              className="flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-2 sm:px-3 sm:py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500/20 hover:text-red-300"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
+              {isAdminUser && (
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('settings')}
+                  aria-label="Admin Settings"
+                  title="Settings"
+                  className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold shadow-2xs transition ${activeTab === 'settings'
+                      ? 'border-orange-300 bg-orange-50 text-orange-700'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                >
+                  <Settings className={`h-3.5 w-3.5 ${activeTab === 'settings' ? 'text-orange-600' : 'text-slate-500'}`} />
+                  <span className="hidden md:inline">Settings</span>
+                </button>
+              )}
+
+              <span className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden="true" />
+
+              {sessionUser && (
+                <div
+                  title={`Signed in as ${sessionUser.username}`}
+                  className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold shadow-2xs ${isAdminUser
+                      ? 'border-orange-200/80 bg-orange-50/70 text-orange-800'
+                      : 'border-blue-200/80 bg-blue-50/70 text-blue-800'
+                    }`}
+                >
+                  {isAdminUser ? (
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-orange-600" />
+                  ) : (
+                    <Users className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                  )}
+                  <span className="max-w-[120px] truncate">{sessionUser.name}</span>
+                  <span className="rounded-md bg-white/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider shadow-2xs">
+                    {isAdminUser ? 'Admin' : 'Staff'}
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoutError(null);
+                  setShowLogoutConfirm(true);
+                }}
+                aria-label="Sign out"
+                title="Sign Out"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 text-xs font-semibold text-rose-700 shadow-2xs transition hover:border-rose-300 hover:bg-rose-100"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Sign Out</span>
+              </button>
+            </div>
+
+            {/* Mobile Account & Quick Actions Menu (< sm) */}
+            <div ref={accountMenuRef} className="relative sm:hidden">
+              <button
+                type="button"
+                aria-label="Account and actions menu"
+                aria-expanded={accountMenuOpen}
+                onClick={() => {
+                  setNotificationsOpen(false);
+                  setAccountMenuOpen((prev) => !prev);
+                }}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold shadow-2xs transition ${isAdminUser
+                    ? 'border-orange-200 bg-orange-50/80 text-orange-800'
+                    : 'border-blue-200 bg-blue-50/80 text-blue-800'
+                  }`}
+              >
+                {isAdminUser ? (
+                  <ShieldCheck className="h-4 w-4 text-orange-600" />
+                ) : (
+                  <Users className="h-4 w-4 text-blue-600" />
+                )}
+                <span className="max-w-[72px] truncate text-[11px]">
+                  {sessionUser?.name || (isAdminUser ? 'Admin' : 'Staff')}
+                </span>
+                <ChevronDown className={`h-3.5 w-3.5 opacity-70 transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {accountMenuOpen && (
+                <div className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+                  {sessionUser && (
+                    <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-bold text-slate-900">{sessionUser.name}</div>
+                        <div className="truncate text-[11px] text-slate-500">@{sessionUser.username}</div>
+                      </div>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${isAdminUser
+                            ? 'bg-orange-100 text-orange-700'
+                            : 'bg-blue-100 text-blue-700'
+                          }`}
+                      >
+                        {isAdminUser ? 'Admin' : 'Staff'}
+                      </span>
+                    </div>
+                  )}
+                  <div className="divide-y divide-slate-100 p-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        refreshAll();
+                      }}
+                      disabled={isRefreshing}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-4 w-4 text-slate-500 ${isRefreshing ? 'animate-spin text-orange-600' : ''}`} />
+                      <span>Refresh Data</span>
+                    </button>
+                    {isAdminUser && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          handleTabChange('settings');
+                        }}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${activeTab === 'settings'
+                            ? 'bg-orange-50 text-orange-700'
+                            : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                      >
+                        <Settings className={`h-4 w-4 ${activeTab === 'settings' ? 'text-orange-600' : 'text-slate-500'}`} />
+                        <span>Admin Settings</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setLogoutError(null);
+                        setShowLogoutConfirm(true);
+                      }}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -3173,7 +3283,7 @@ export default function DashboardPage() {
         )}
 
         {/* SAMPLE INSPECTOR TAB (kept mounted in DOM to preserve state across tab switches) */}
-        
+
 
         {/* UNIFIED SENSOR MONITORING TAB (Live Data Sensors + Recorded SQLite Data Sensors toggle) */}
         <div className={activeTab === 'sensors' ? 'block' : 'hidden'}>
