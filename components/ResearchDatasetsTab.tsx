@@ -71,9 +71,38 @@ const SHEETS: SheetMeta[] = [
   },
 ];
 
+const BIRD_FILTER_OPTIONS = [
+  { value: 'all', label: 'All Birds (5 Hens + 1 Rooster)' },
+  { value: 'H1', label: 'Hen 01 (Yellow Saddle)' },
+  { value: 'H2', label: 'Hen 02 (Blue Saddle)' },
+  { value: 'H3', label: 'Hen 03 (Red Saddle)' },
+  { value: 'H4', label: 'Hen 04 (White Saddle)' },
+  { value: 'H5', label: 'Hen 05 (Yellow-Green Saddle)' },
+  { value: 'R1', label: 'Rooster (R1 — No Saddle)' },
+] as const;
+
+function resolveVideoDay(vid: string, videoDates: Record<string, string>): string {
+  const m = vid.match(/rec[_\s-]*(\d{4}-\d{2}-\d{2})/i);
+  if (m) return m[1];
+  const fromMap = videoDates[vid];
+  if (fromMap && /^\d{4}-\d{2}-\d{2}$/.test(fromMap)) return fromMap;
+  return 'other';
+}
+
+function formatVideoDropdownLabel(vid: string): string {
+  if (vid === 'rec_2026-11-13_07-00-00_060564__video') {
+    return `07:00 · ★ ${vid} (Raw Research Dataset)`;
+  }
+  const m = vid.match(/rec[_\s-]*\d{4}-\d{2}-\d{2}[_\s]+(\d{2})-(\d{2})/i);
+  if (m) return `${m[1]}:${m[2]} · ${vid}`;
+  return vid;
+}
+
 export default function ResearchDatasetsTab() {
   const [activeSheet, setActiveSheet] = useState<ExcelSheetName>('behavior_events');
+  const [selectedDay, setSelectedDay] = useState<string>('');
   const [selectedVideo, setSelectedVideo] = useState<string>('all');
+  const [selectedBird, setSelectedBird] = useState<string>('all');
   const [idFormat, setIdFormat] = useState<ChickenIdDisplayFormat>('short');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
@@ -107,14 +136,18 @@ export default function ResearchDatasetsTab() {
     try {
       if (!silent) setLoading(true);
       setError(null);
-      const url = `/api/research-datasets?video=${encodeURIComponent(selectedVideo)}&sheet=all&_t=${Date.now()}`;
+      const dayParam = selectedDay ? `&day=${encodeURIComponent(selectedDay)}` : '';
+      const url = `/api/research-datasets?video=${encodeURIComponent(selectedVideo)}${dayParam}&sheet=all&_t=${Date.now()}`;
       const res = await fetch(url, { cache: 'no-store' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load research datasets');
 
-      setVideos(data.videos || []);
-      setVideoDates(data.videoDates || {});
+      const nextVideos: string[] = data.videos || [];
+      const nextVideoDates: Record<string, string> = data.videoDates || {};
       const dates: string[] = Array.isArray(data.availableDates) ? data.availableDates : [];
+
+      setVideos(nextVideos);
+      setVideoDates(nextVideoDates);
       setAvailableDates(dates);
       setSelectedExportDate((prev) => (prev && dates.includes(prev) ? prev : dates[0] || ''));
       setSheetCounts(data.sheetCounts || {
@@ -131,8 +164,14 @@ export default function ResearchDatasetsTab() {
         new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
       );
 
-      if (data.videos?.length > 0 && selectedVideo === 'all') {
-        setSelectedVideo(data.defaultVideo || data.videos[0]);
+      // On initial load, sync selectedDay to the latest video's day and default to the latest video
+      if (!selectedDay && nextVideos.length > 0) {
+        const defVid = data.defaultVideo || nextVideos[0];
+        const defDay = resolveVideoDay(defVid, nextVideoDates);
+        setSelectedDay(defDay);
+        if (selectedVideo === 'all') {
+          setSelectedVideo(defVid);
+        }
       }
     } catch (err: unknown) {
       if (!silent) {
@@ -141,7 +180,7 @@ export default function ResearchDatasetsTab() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [selectedVideo]);
+  }, [selectedDay, selectedVideo]);
 
   useEffect(() => {
     fetchDataset(false);
@@ -158,10 +197,10 @@ export default function ResearchDatasetsTab() {
     return () => clearInterval(timer);
   }, [liveEnabled, fetchDataset]);
 
-  // Reset page when switching sheet, video, or searching
+  // Reset page when switching sheet, day, video, chicken, or searching
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeSheet, selectedVideo, searchQuery]);
+  }, [activeSheet, selectedDay, selectedVideo, selectedBird, searchQuery]);
 
   // Helper for chicken ID formatting
   const renderChickenId = useCallback(
@@ -190,9 +229,12 @@ export default function ResearchDatasetsTab() {
 
   // Filtered rows for current sheet (hide social_isolation from display while threshold is being calibrated, without deleting underlying logs)
   const filteredBehaviorEvents = useMemo(() => {
-    const visibleEvents = behaviorEvents.filter(
+    let visibleEvents = behaviorEvents.filter(
       (r) => r.behavior.toLowerCase() !== 'social_isolation',
     );
+    if (selectedBird !== 'all') {
+      visibleEvents = visibleEvents.filter((r) => r.shortId === selectedBird);
+    }
     const q = searchQuery.toLowerCase().trim();
     if (!q) return visibleEvents;
     return visibleEvents.filter(
@@ -202,30 +244,38 @@ export default function ResearchDatasetsTab() {
         r.behavior.toLowerCase().includes(q) ||
         r.saddle_color.toLowerCase().includes(q),
     );
-  }, [behaviorEvents, searchQuery]);
+  }, [behaviorEvents, selectedBird, searchQuery]);
 
   const filteredDetectionTracking = useMemo(() => {
+    let rows = detectionTracking;
+    if (selectedBird !== 'all') {
+      rows = rows.filter((r) => r.shortId === selectedBird);
+    }
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return detectionTracking;
-    return detectionTracking.filter(
+    if (!q) return rows;
+    return rows.filter(
       (r) =>
         r.chicken_id.toLowerCase().includes(q) ||
         r.saddle_color.toLowerCase().includes(q) ||
         r.visibility_status.toLowerCase().includes(q) ||
         String(r.frame_number).includes(q),
     );
-  }, [detectionTracking, searchQuery]);
+  }, [detectionTracking, selectedBird, searchQuery]);
 
   const filteredObservationWindows = useMemo(() => {
+    let rows = observationWindows;
+    if (selectedBird !== 'all') {
+      rows = rows.filter((r) => r.shortId === selectedBird);
+    }
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return observationWindows;
-    return observationWindows.filter(
+    if (!q) return rows;
+    return rows.filter(
       (r) =>
         r.video.toLowerCase().includes(q) ||
         r.chicken_id.toLowerCase().includes(q) ||
         r.profileLabel.toLowerCase().includes(q),
     );
-  }, [observationWindows, searchQuery]);
+  }, [observationWindows, selectedBird, searchQuery]);
 
   const filteredEnvironmentReadings = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -417,7 +467,9 @@ export default function ResearchDatasetsTab() {
 
   // CSV Export (current active sheet)
   const exportCurrentSheetCsv = useCallback(() => {
-    const filename = `${activeSheet}_${selectedVideo || 'all'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    const scopeSlug = selectedVideo === 'all' ? `${selectedDay || 'all'}_entire_day` : selectedVideo;
+    const birdSlug = selectedBird === 'all' ? '' : `_${selectedBird.toLowerCase()}`;
+    const filename = `${activeSheet}_${scopeSlug}${birdSlug}_${new Date().toISOString().slice(0, 10)}.csv`;
     const csvContent = buildSheetCsv(activeSheet, {
       behaviorEvents: filteredBehaviorEvents,
       detectionTracking: filteredDetectionTracking,
@@ -441,6 +493,8 @@ export default function ResearchDatasetsTab() {
     filteredDetectionTracking,
     filteredObservationWindows,
     filteredEnvironmentReadings,
+    selectedBird,
+    selectedDay,
     selectedVideo,
   ]);
 
@@ -448,11 +502,49 @@ export default function ResearchDatasetsTab() {
   const videosCountByDate = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const vid of videos) {
-      const d = videoDates[vid] || vid.match(/(\d{4}-\d{2}-\d{2})/)?.[1] || '';
+      const d = resolveVideoDay(vid, videoDates);
       if (d) counts[d] = (counts[d] || 0) + 1;
     }
     return counts;
   }, [videos, videoDates]);
+
+  const dayOptions = useMemo(() => {
+    const seen = new Set<string>(availableDates);
+    let hasOther = false;
+    for (const vid of videos) {
+      const d = resolveVideoDay(vid, videoDates);
+      if (d === 'other') hasOther = true;
+      else seen.add(d);
+    }
+    const sorted = Array.from(seen).sort((a, b) => b.localeCompare(a));
+    if (hasOther) sorted.push('other');
+    return sorted;
+  }, [availableDates, videos, videoDates]);
+
+  const videosForSelectedDay = useMemo(() => {
+    if (!selectedDay) return videos;
+    const matching = videos.filter((vid) => resolveVideoDay(vid, videoDates) === selectedDay);
+    if (selectedDay === 'other') return matching;
+    return [...matching].sort((a, b) => a.localeCompare(b));
+  }, [videos, videoDates, selectedDay]);
+
+  const displayedSheetCounts = useMemo<Record<ExcelSheetName, number>>(() => {
+    if (selectedBird === 'all' && !searchQuery.trim()) return sheetCounts;
+    return {
+      behavior_events: filteredBehaviorEvents.length,
+      detection_tracking: filteredDetectionTracking.length,
+      observation_windows: filteredObservationWindows.length,
+      environment_readings: filteredEnvironmentReadings.length,
+    };
+  }, [
+    selectedBird,
+    searchQuery,
+    sheetCounts,
+    filteredBehaviorEvents.length,
+    filteredDetectionTracking.length,
+    filteredObservationWindows.length,
+    filteredEnvironmentReadings.length,
+  ]);
 
   const exportDayLogsZip = useCallback(async () => {
     if (!selectedExportDate || exportingDay) return;
@@ -630,10 +722,14 @@ export default function ResearchDatasetsTab() {
 
           {/* Action buttons */}
           <div className="flex flex-wrap items-center gap-2">
-            {videos.length > 0 && selectedVideo !== 'all' && selectedVideo !== videos[0] && (
+            {videos.length > 0 && selectedVideo !== videos[0] && (
               <button
                 type="button"
-                onClick={() => setSelectedVideo(videos[0])}
+                onClick={() => {
+                  const latestVid = videos[0];
+                  setSelectedDay(resolveVideoDay(latestVid, videoDates));
+                  setSelectedVideo(latestVid);
+                }}
                 title={`Switch to latest processed video: ${videos[0]}`}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-2.5 py-1.5 text-xs font-semibold text-orange-800 transition hover:bg-orange-100"
               >
@@ -743,7 +839,7 @@ export default function ResearchDatasetsTab() {
             {SHEETS.map((sheet) => {
               const Icon = sheet.icon;
               const isActive = activeSheet === sheet.key;
-              const count = sheetCounts[sheet.key] || 0;
+              const count = displayedSheetCounts[sheet.key] || 0;
               return (
                 <button
                   key={sheet.key}
@@ -785,36 +881,92 @@ export default function ResearchDatasetsTab() {
         </div>
       </div>
 
-      {/* ── Global Sheet Controls (Video Filter, ID Format, Search) ────────── */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs md:flex-row md:items-center md:justify-between">
+      {/* ── Global Sheet Controls (Day, Video, Chicken, ID Format, Search) ─ */}
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Video Filter (for sheets with video column) */}
+          {/* Day Filter */}
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="font-bold text-slate-600">Day:</span>
+            <select
+              aria-label="Select recorded day for research logs"
+              value={selectedDay}
+              onChange={(e) => {
+                const nextDay = e.target.value;
+                setSelectedDay(nextDay);
+                setSelectedVideo('all');
+                if (nextDay !== 'other' && availableDates.includes(nextDay)) {
+                  setSelectedExportDate(nextDay);
+                }
+              }}
+              disabled={loading && dayOptions.length === 0}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden disabled:opacity-60"
+            >
+              {dayOptions.map((d) => {
+                const cnt = videosCountByDate[d] || 0;
+                return (
+                  <option key={d} value={d}>
+                    {d === 'other'
+                      ? `Other / Trial Videos (${cnt})`
+                      : `${d} — Entire Day (${cnt} ${cnt === 1 ? 'video' : 'videos'})`}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          {/* Specific Video Filter (scoped to selected day) */}
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="font-bold text-slate-600">Video:</span>
+            <select
+              aria-label="Select specific video of the selected day"
+              value={selectedVideo}
+              onChange={(e) => setSelectedVideo(e.target.value)}
+              disabled={loading && videosForSelectedDay.length === 0}
+              className="max-w-[260px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden disabled:opacity-60"
+            >
+              <option value="all">
+                {selectedDay === 'other'
+                  ? `All Other / Trial Videos (${videosForSelectedDay.length})`
+                  : `All ${videosForSelectedDay.length} Videos (${selectedDay || 'Entire Day'})`}
+              </option>
+              {videosForSelectedDay.map((vid) => (
+                <option key={vid} value={vid}>
+                  {formatVideoDropdownLabel(vid)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Hen / Rooster Filter */}
           {activeSheet !== 'environment_readings' && (
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-bold text-slate-600">Video:</span>
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="font-bold text-slate-600">Chicken:</span>
               <select
-                value={selectedVideo}
-                onChange={(e) => setSelectedVideo(e.target.value)}
+                aria-label="Select hen or rooster for research logs"
+                value={selectedBird}
+                onChange={(e) => setSelectedBird(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden"
               >
-                <option value="all">All Videos</option>
-                {videos.map((vid) => (
-                  <option key={vid} value={vid}>
-                    {vid === 'rec_2026-11-13_07-00-00_060564__video' ? '★ ' + vid + ' (Raw Research Dataset)' : vid}
+                {BIRD_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
-              {selectedVideo.includes('2026-11-13') ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                  Exact Research Data (ChickenSee-Raw-Data.xlsx)
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                  Analyzed Video Telemetry
-                </span>
-              )}
             </div>
+          )}
+
+          {activeSheet !== 'environment_readings' && (
+            selectedVideo.includes('2026-11-13') || (selectedVideo === 'all' && selectedDay === '2026-11-13') ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                Exact Research Data (ChickenSee-Raw-Data.xlsx)
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                Analyzed Video Telemetry
+              </span>
+            )
           )}
 
           {/* Chicken ID Format Toggle */}

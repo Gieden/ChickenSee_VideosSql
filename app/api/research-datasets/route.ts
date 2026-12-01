@@ -70,10 +70,11 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url);
-  const targetVideo = searchParams.get('video') || 'all';
+  const targetVideo = (searchParams.get('video') || 'all').trim();
+  const targetDay = (searchParams.get('day') || '').trim();
   const targetSheet = searchParams.get('sheet') || 'all';
   const isExport = searchParams.get('export') === '1';
-  const maxBehaviorEvents = isExport ? 10000 : 1500;
+  const maxBehaviorEvents = isExport ? 10000 : targetVideo === 'all' && targetDay ? 6000 : 1500;
   const maxDetectionTracking = isExport ? 5000 : 3500;
 
   await syncManifestFromCloud();
@@ -109,9 +110,9 @@ export async function GET(req: NextRequest) {
       registerVideoDate(excelVideoName, '2026-11-13');
 
       const includeExcelData =
-        targetVideo === 'all' ||
         targetVideo === excelVideoName ||
-        targetVideo.includes('2026-11-13');
+        targetVideo.includes('2026-11-13') ||
+        (targetVideo === 'all' && (!targetDay || targetDay === '2026-11-13'));
 
       if (includeExcelData) {
         // A. observation_windows
@@ -319,10 +320,18 @@ export async function GET(req: NextRequest) {
   const obsLoadedVideos = new Set<string>();
 
   if (targetVideo !== excelVideoName) {
+    const getLiveVideoDay = (vidName: string): string => {
+      const m = vidName.match(/rec[_\s-]*(\d{4}-\d{2}-\d{2})/i);
+      return m ? m[1] : videoDates.get(vidName) || 'other';
+    };
     const liveTargets =
-      targetVideo === 'all'
-        ? sortedLiveEntries.slice(0, 1)
-        : sortedLiveEntries.filter(([vidName]) => vidName === targetVideo);
+      targetVideo !== 'all'
+        ? sortedLiveEntries.filter(([vidName]) => vidName === targetVideo)
+        : targetDay
+          ? sortedLiveEntries
+              .filter(([vidName]) => getLiveVideoDay(vidName) === targetDay)
+              .sort((a, b) => a[0].localeCompare(b[0]))
+          : sortedLiveEntries.slice(0, 1);
 
     for (const [vidName, meta] of liveTargets) {
       let rawText: string | null = null;
@@ -567,7 +576,12 @@ export async function GET(req: NextRequest) {
 
         // Compute real observation_windows & behavior_events from zampen_analytics.db for selected analyzed videos
         if (targetVideo !== excelVideoName) {
-          const filteredJobs = targetVideo === 'all' ? jobs.slice(0, 5) : jobs.filter((j) => j.video === targetVideo);
+          const filteredJobs =
+            targetVideo !== 'all'
+              ? jobs.filter((j) => j.video === targetVideo)
+              : targetDay
+                ? jobs.filter((j) => (videoDates.get(j.video) || j.dateSlot.slice(0, 10) || 'other') === targetDay)
+                : jobs.slice(0, 5);
 
           for (const job of filteredJobs) {
             if (exactLoadedVideos.has(job.video) && obsLoadedVideos.has(job.video)) {
