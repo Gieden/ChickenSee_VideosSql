@@ -510,8 +510,8 @@ export default function TestingAuditTab({ isActive = true }: { isActive?: boolea
     <div className="space-y-6">
       {/* Header & 3-Section Sub-Nav */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
             <div className="inline-flex items-center gap-2 rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-bold text-purple-800">
               <FlaskConical className="h-3.5 w-3.5 text-purple-600" />
               <span>
@@ -531,85 +531,105 @@ export default function TestingAuditTab({ isActive = true }: { isActive?: boolea
               {selectedBird !== 'all' ? ` · Filtered to ${selectedBirdLabel}` : ''}.
             </p>
           </div>
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-600">Day:</span>
-                <select
-                  aria-label="Select recorded day for testing audit"
-                  value={selectedDay}
-                  onChange={(e) => {
-                    setSelectedDay(e.target.value);
-                    setSelectedVideo('all');
-                  }}
-                  disabled={loading}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden disabled:opacity-60"
-                >
-                  {availableDates.map((d) => (
-                    <option key={d.date} value={d.date}>
-                      {d.date === 'other'
-                        ? `Other / Trial Videos (${d.videoCount})`
-                        : `${d.date} — Entire Day (${d.videoCount} ${d.videoCount === 1 ? 'video' : 'videos'})`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-600">Video:</span>
-                <select
-                  aria-label="Select specific video for the selected day"
-                  value={selectedVideo}
-                  onChange={(e) => setSelectedVideo(e.target.value)}
-                  disabled={loading}
-                  className="max-w-[260px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden disabled:opacity-60"
-                >
-                  <option value="all">
-                    {selectedDay === 'other'
-                      ? `All Other / Trial Videos (${videosForSelectedDay.length})`
-                      : `All ${videosForSelectedDay.length || data?.videoCount || 0} Videos (${selectedDay} Entire Day)`}
-                  </option>
-                  {videosForSelectedDay.map((v) => (
-                    <option key={v.video} value={v.video}>
-                      {formatVideoOptionLabel(v.video)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-600">Chicken:</span>
-                <select
-                  aria-label="Select hen or rooster for testing audit"
-                  value={selectedBird}
-                  onChange={(e) => setSelectedBird(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden"
-                >
-                  {BIRD_FILTER_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => fetchAudit(false)}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fetchAudit(false)}
+              disabled={loading}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Recalculate</span>
+            </button>
+            <button
+              type="button"
+              onClick={exportCsv}
+              disabled={!data}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-orange-700 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Structured 3-Column Filter Bar (Day -> Video -> Chicken) */}
+        <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="testing-filter-day"
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+              >
+                Day
+              </label>
+              <select
+                id="testing-filter-day"
+                aria-label="Select recorded day for testing audit"
+                value={selectedDay}
+                onChange={(e) => {
+                  setSelectedDay(e.target.value);
+                  setSelectedVideo('all');
+                }}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:ring-1 focus:ring-orange-500 focus:outline-hidden disabled:opacity-60"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Recalculate</span>
-              </button>
-              <button
-                type="button"
-                onClick={exportCsv}
-                disabled={!data}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-orange-700 disabled:opacity-50"
+                {availableDates.map((d) => (
+                  <option key={d.date} value={d.date}>
+                    {d.date === 'other'
+                      ? `Other / Trial Videos (${d.videoCount})`
+                      : `${d.date} — Entire Day (${d.videoCount} ${d.videoCount === 1 ? 'video' : 'videos'})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="testing-filter-video"
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
               >
-                <Download className="h-3.5 w-3.5" />
-                <span>Export CSV</span>
-              </button>
+                Video
+              </label>
+              <select
+                id="testing-filter-video"
+                aria-label="Select specific video for the selected day"
+                value={selectedVideo}
+                onChange={(e) => setSelectedVideo(e.target.value)}
+                disabled={loading}
+                className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:ring-1 focus:ring-orange-500 focus:outline-hidden disabled:opacity-60"
+              >
+                <option value="all">
+                  {selectedDay === 'other'
+                    ? `All Other / Trial Videos (${videosForSelectedDay.length})`
+                    : `All ${videosForSelectedDay.length || data?.videoCount || 0} Videos (${selectedDay} Entire Day)`}
+                </option>
+                {videosForSelectedDay.map((v) => (
+                  <option key={v.video} value={v.video}>
+                    {formatVideoOptionLabel(v.video)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="testing-filter-chicken"
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+              >
+                Chicken (Hen / Rooster)
+              </label>
+              <select
+                id="testing-filter-chicken"
+                aria-label="Select hen or rooster for testing audit"
+                value={selectedBird}
+                onChange={(e) => setSelectedBird(e.target.value)}
+                className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:ring-1 focus:ring-orange-500 focus:outline-hidden"
+              >
+                {BIRD_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </div>

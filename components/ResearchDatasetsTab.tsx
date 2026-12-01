@@ -884,12 +884,22 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
       </div>
 
       {/* ── Global Sheet Controls (Day, Video, Chicken, ID Format, Search) ─ */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div
+          className={`grid grid-cols-1 gap-3 ${
+            activeSheet !== 'environment_readings' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          }`}
+        >
           {/* Day Filter */}
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="font-bold text-slate-600">Day:</span>
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="research-filter-day"
+              className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+            >
+              Day
+            </label>
             <select
+              id="research-filter-day"
               aria-label="Select recorded day for research logs"
               value={selectedDay}
               onChange={(e) => {
@@ -901,7 +911,7 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
                 }
               }}
               disabled={loading && dayOptions.length === 0}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden disabled:opacity-60"
+              className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:ring-1 focus:ring-orange-500 focus:outline-hidden disabled:opacity-60"
             >
               {dayOptions.map((d) => {
                 const cnt = videosCountByDate[d] || 0;
@@ -917,14 +927,20 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
           </div>
 
           {/* Specific Video Filter (scoped to selected day) */}
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="font-bold text-slate-600">Video:</span>
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="research-filter-video"
+              className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+            >
+              Video
+            </label>
             <select
+              id="research-filter-video"
               aria-label="Select specific video of the selected day"
               value={selectedVideo}
               onChange={(e) => setSelectedVideo(e.target.value)}
               disabled={loading && videosForSelectedDay.length === 0}
-              className="max-w-[260px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden disabled:opacity-60"
+              className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:ring-1 focus:ring-orange-500 focus:outline-hidden disabled:opacity-60"
             >
               <option value="all">
                 {selectedDay === 'other'
@@ -941,13 +957,19 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
 
           {/* Hen / Rooster Filter */}
           {activeSheet !== 'environment_readings' && (
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="font-bold text-slate-600">Chicken:</span>
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="research-filter-chicken"
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+              >
+                Chicken (Hen / Rooster)
+              </label>
               <select
+                id="research-filter-chicken"
                 aria-label="Select hen or rooster for research logs"
                 value={selectedBird}
                 onChange={(e) => setSelectedBird(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden"
+                className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:ring-1 focus:ring-orange-500 focus:outline-hidden"
               >
                 {BIRD_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -957,73 +979,78 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
               </select>
             </div>
           )}
-
-          {activeSheet !== 'environment_readings' && (
-            selectedVideo.includes('2026-11-13') || (selectedVideo === 'all' && selectedDay === '2026-11-13') ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                Exact Research Data (ChickenSee-Raw-Data.xlsx)
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                Analyzed Video Telemetry
-              </span>
-            )
-          )}
-
-          {/* Chicken ID Format Toggle */}
-          {activeSheet !== 'environment_readings' && (
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-bold text-slate-600">ID Format:</span>
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setIdFormat('short')}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    idFormat === 'short'
-                      ? 'bg-white font-bold text-orange-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  H1...R1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIdFormat('ch')}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    idFormat === 'ch'
-                      ? 'bg-white font-bold text-orange-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  CH01...CH06
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIdFormat('profile')}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    idFormat === 'profile'
-                      ? 'bg-white font-bold text-orange-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Profiles
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Search Bar */}
-        <div className="relative min-w-[220px]">
-          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search ${activeSheet}...`}
-            className="w-full rounded-lg border border-slate-300 bg-slate-50/50 py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-orange-500 focus:bg-white focus:outline-hidden"
-          />
+        {/* Bottom row: ID Format + Telemetry Pill + Search Bar */}
+        <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Chicken ID Format Toggle */}
+            {activeSheet !== 'environment_readings' && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-bold text-slate-600">ID Format:</span>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setIdFormat('short')}
+                    className={`rounded-md px-2 py-0.5 transition ${
+                      idFormat === 'short'
+                        ? 'bg-white font-bold text-orange-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    H1...R1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIdFormat('ch')}
+                    className={`rounded-md px-2 py-0.5 transition ${
+                      idFormat === 'ch'
+                        ? 'bg-white font-bold text-orange-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    CH01...CH06
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIdFormat('profile')}
+                    className={`rounded-md px-2 py-0.5 transition ${
+                      idFormat === 'profile'
+                        ? 'bg-white font-bold text-orange-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Profiles
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeSheet !== 'environment_readings' && (
+              selectedVideo.includes('2026-11-13') || (selectedVideo === 'all' && selectedDay === '2026-11-13') ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                  Exact Research Data (ChickenSee-Raw-Data.xlsx)
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-600">
+                  Analyzed Video Telemetry
+                </span>
+              )
+            )}
+          </div>
+
+          {/* Search Bar */}
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search ${activeSheet}...`}
+              className="h-9 w-full rounded-lg border border-slate-300 bg-slate-50/50 pl-8 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-orange-500 focus:bg-white focus:ring-1 focus:ring-orange-500 focus:outline-hidden"
+            />
+          </div>
         </div>
       </div>
 
