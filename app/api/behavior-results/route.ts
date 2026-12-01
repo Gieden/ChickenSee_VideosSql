@@ -186,7 +186,7 @@ async function loadAnalyticsDbData() {
              sum(case when feeding_bouts = 0 and feeding_s < 1.0 then 1 else 0 end) as low_feed,
              sum(case when drinking_bouts = 0 and drinking_s < 1.0 then 1 else 0 end) as low_drink,
              sum(is_lethargic) as leth,
-             sum(case when inactivity_s > 60.0 then 1 else 0 end) as inact,
+             sum(case when inactivity_s >= 900.0 then 1 else 0 end) as inact,
              sum(pecking_aggressor_count) as isolation_events
       FROM bird_track_metrics
       GROUP BY chunk_metric_id, bird_label
@@ -232,15 +232,16 @@ async function loadSupabaseSlotAverages(dateStr: string, startH: number, endH: n
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const startIso = `${dateStr}T${String(startH).padStart(2, '0')}:00:00.000Z`;
-    const endIso = `${dateStr}T${String(endH - 1).padStart(2, '0')}:59:59.999Z`;
+    // Convert PHT (UTC+8) slot bounds to UTC ISO strings so Supabase recorded_at aligns with local pen time
+    const startIso = new Date(`${dateStr}T${String(startH).padStart(2, '0')}:00:00+08:00`).toISOString();
+    const endIso = new Date(`${dateStr}T${String(Math.min(23, endH - 1)).padStart(2, '0')}:59:59.999+08:00`).toISOString();
 
     const { data, error } = await client
       .from('sensor_logs')
       .select('temperature, humidity, ammonia_ppm, sound_db')
       .gte('recorded_at', startIso)
       .lte('recorded_at', endIso)
-      .limit(200);
+      .limit(2000);
 
     if (error) {
       console.warn(`Supabase slot average failed for ${dateStr} [${startH}-${endH}]:`, error.message);
@@ -303,6 +304,7 @@ export async function GET(req: NextRequest) {
         humidityValues: unknown[];
         ammoniaValues: unknown[];
         thiValues: unknown[];
+        soundValues: unknown[];
         behaviorsByBird: Record<string, BirdBehaviorCounts>;
       }>();
 
@@ -341,6 +343,7 @@ export async function GET(req: NextRequest) {
             humidityValues: [],
             ammoniaValues: [],
             thiValues: [],
+            soundValues: [],
             behaviorsByBird: {},
           });
         }
@@ -486,10 +489,23 @@ export async function GET(req: NextRequest) {
               humidityValues: [],
               ammoniaValues: [],
               thiValues: [],
+              soundValues: [],
               behaviorsByBird: {},
             });
           }
           const interval = grouped.get(key)!;
+          if (Array.isArray(fl.environment_readings)) {
+            for (const er of fl.environment_readings) {
+              const tVal = Number(er?.temperature_c);
+              const hVal = Number(er?.humidity_pct);
+              const nVal = Number(er?.ammonia_ppm);
+              const sVal = Number(er?.sound_db);
+              if (Number.isFinite(tVal) && tVal > 0) interval.tempValues.push(tVal);
+              if (Number.isFinite(hVal) && hVal > 0) interval.humidityValues.push(hVal);
+              if (Number.isFinite(nVal) && nVal >= 0 && (tVal > 0 || hVal > 0)) interval.ammoniaValues.push(nVal);
+              if (Number.isFinite(sVal) && sVal > 0) interval.soundValues.push(sVal);
+            }
+          }
           const { trackToDesignated } = buildStrictIdentityTransferMap(fl);
           const resolveIntervalBirdId = (rawLbl: string, tid: number) => {
             const { def } = resolveStrictBirdDef(rawLbl, tid, trackToDesignated);
@@ -542,13 +558,29 @@ export async function GET(req: NextRequest) {
         } catch {}
       }
 
+      const roundOpt = (val: number | null, digits: number) =>
+        val === null ? null : Number(val.toFixed(digits));
+
       const builtIntervals: IntervalTelemetry[] = [];
       for (const group of Array.from(grouped.values())) {
-        const sensorAvg = await loadSupabaseSlotAverages(group.date, group.startHour, group.endHour);
-        const tempC = sensorAvg?.tempC ?? averageAvailableSensorValues(group.tempValues);
-        const humidityPct = sensorAvg?.humidityPct ?? averageAvailableSensorValues(group.humidityValues);
-        const ammoniaPpm = sensorAvg?.ammoniaPpm ?? averageAvailableSensorValues(group.ammoniaValues);
-        const storedThi = averageAvailableSensorValues(group.thiValues);
+        const pairedTemp = roundOpt(averageAvailableSensorValues(group.tempValues), 1);
+        const pairedHum = roundOpt(averageAvailableSensorValues(group.humidityValues), 1);
+        const pairedNh3 = roundOpt(averageAvailableSensorValues(group.ammoniaValues), 5);
+        const pairedSound = roundOpt(averageAvailableSensorValues(group.soundValues), 1);
+
+        // Prefer true full-window paired sensor averages (from sensors.sqlite / behavior_summary / half_hour_metrics).
+        // Only fall back to Supabase realtime sensor_logs for any field missing from paired summaries (e.g. soundDb).
+        const needsFallback =
+          pairedTemp === null || pairedHum === null || pairedNh3 === null || pairedSound === null;
+        const sensorAvg = needsFallback
+          ? await loadSupabaseSlotAverages(group.date, group.startHour, group.endHour)
+          : null;
+
+        const tempC = pairedTemp ?? sensorAvg?.tempC ?? null;
+        const humidityPct = pairedHum ?? sensorAvg?.humidityPct ?? null;
+        const ammoniaPpm = pairedNh3 ?? sensorAvg?.ammoniaPpm ?? null;
+        const soundDb = pairedSound ?? sensorAvg?.soundDb ?? null;
+        const storedThi = roundOpt(averageAvailableSensorValues(group.thiValues), 1);
         const thi = tempC !== null && humidityPct !== null
           ? computeThi(tempC, humidityPct)
           : storedThi;
@@ -564,7 +596,7 @@ export async function GET(req: NextRequest) {
           tempC,
           humidityPct,
           ammoniaPpm,
-          soundDb: sensorAvg?.soundDb ?? null,
+          soundDb,
           thi,
           heatStress,
           behaviorsByBird: group.behaviorsByBird,
