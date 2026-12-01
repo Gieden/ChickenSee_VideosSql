@@ -111,6 +111,11 @@ function formatHourWindow(hour: number): string {
   return `${h1}:00 – ${h2}:00`;
 }
 
+function extractVideoDate(vidName: string): string {
+  const m = vidName.match(/rec[_\s-]*(\d{4}-\d{2}-\d{2})/i);
+  return m ? m[1] : 'other';
+}
+
 export async function GET(req: NextRequest) {
   const session = getSession(req.cookies.get(AUTH_COOKIE_NAME)?.value);
   if (!session) {
@@ -119,6 +124,7 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const selectedVideo = (searchParams.get('video') || 'all').trim();
+  const requestedDay = (searchParams.get('day') || '').trim();
   const forceLive = searchParams.get('live') === '1';
 
   // Discover ALL uploaded frame_log JSONs (newest-first) so any newly processed fragment appears in the dropdown immediately
@@ -200,12 +206,46 @@ export async function GET(req: NextRequest) {
     .sort((a, b) => b[1].updatedMs - a[1].updatedMs)
     .map(([video, meta]) => ({
       video,
+      date: extractVideoDate(video),
       updatedAt: meta.updatedMs > 1 ? new Date(meta.updatedMs).toISOString() : '',
     }));
 
-  // Fast path: when viewing "all" (11-video 2026-11-17 audit) and live ?live=1 wasn't forced,
-  // serve precomputed JSON instantaneously and attach the live availableVideos list!
-  if (selectedVideo === 'all' && !forceLive && staticPayloadCache?.blocks?.length > 0) {
+  const dateAgg = new Map<string, { videoCount: number; latestMs: number }>();
+  for (const [video, meta] of Array.from(allSources.entries())) {
+    const d = extractVideoDate(video);
+    const prev = dateAgg.get(d);
+    if (prev) {
+      prev.videoCount += 1;
+      prev.latestMs = Math.max(prev.latestMs, meta.updatedMs);
+    } else {
+      dateAgg.set(d, { videoCount: 1, latestMs: meta.updatedMs });
+    }
+  }
+  const availableDates = Array.from(dateAgg.entries())
+    .sort((a, b) => {
+      if (a[0] === 'other') return 1;
+      if (b[0] === 'other') return -1;
+      return b[0].localeCompare(a[0]);
+    })
+    .map(([date, info]) => ({
+      date,
+      videoCount: info.videoCount,
+      latestUpdatedAt: info.latestMs > 1 ? new Date(info.latestMs).toISOString() : '',
+    }));
+
+  const selectedDay =
+    selectedVideo !== 'all'
+      ? extractVideoDate(selectedVideo)
+      : requestedDay || (dateAgg.has('2026-11-17') ? '2026-11-17' : availableDates[0]?.date || '2026-11-17');
+
+  // Fast path: when viewing "all" for 2026-11-17 (precomputed 11-video audit) and ?live=1 wasn't forced,
+  // serve precomputed JSON instantaneously and attach the live availableDates & availableVideos lists!
+  if (
+    selectedVideo === 'all' &&
+    selectedDay === '2026-11-17' &&
+    !forceLive &&
+    staticPayloadCache?.blocks?.length > 0
+  ) {
     const idist = staticPayloadCache.identityDistribution || {};
     let staticTable4 = Array.isArray(idist.table4Events) ? idist.table4Events : [];
     if (staticTable4.length === 0 && Array.isArray(idist.table3Transferred)) {
@@ -247,7 +287,9 @@ export async function GET(req: NextRequest) {
           ...idist,
           table4Events: staticTable4,
         },
+        selectedDay: '2026-11-17',
         selectedVideo: 'all',
+        availableDates,
         availableVideos,
         cloudListError,
       },
@@ -264,7 +306,7 @@ export async function GET(req: NextRequest) {
     selectedVideo !== 'all'
       ? Array.from(allSources.entries()).filter(([vid]) => vid === selectedVideo)
       : Array.from(allSources.entries())
-          .filter(([vid]) => vid.includes('rec_2026-11-17_'))
+          .filter(([vid]) => extractVideoDate(vid) === selectedDay)
           .sort((a, b) => a[0].localeCompare(b[0]));
 
   const blocks: HourBlockAudit[] = [];
@@ -1020,10 +1062,12 @@ export async function GET(req: NextRequest) {
     {
       success: true,
       generatedAt: new Date().toISOString(),
+      selectedDay,
       selectedVideo,
+      availableDates,
       availableVideos,
       videoCount: blocks.length,
-      date: blocks[0]?.date || '2026-11-17',
+      date: selectedDay === 'other' ? blocks[0]?.date || 'Trial / Other' : selectedDay,
       summary: {
         ...totals,
         ...summaryMetrics,
