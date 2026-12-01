@@ -927,9 +927,6 @@ function DetectionQueueList({
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Real-time queueing status segregated by date from the OptiPlex daemon.
-            </p>
           </div>
         </div>
         <button
@@ -3071,20 +3068,15 @@ export default function DashboardPage() {
             ) : (
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-4">
+                  <div className="flex items-center gap-4">
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100">
                       <CheckCircle2 className="h-6 w-6" />
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-base font-bold text-slate-900 sm:text-lg">Detection Queue is Idle</h2>
-                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                          Standing By
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs sm:text-sm text-slate-500">
-                        All discovered camera videos have been analyzed. The system is watching configured folders for new footage.
-                      </p>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-base font-bold text-slate-900 sm:text-lg">Detection Queue is Idle</h2>
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                        Standing By
+                      </span>
                     </div>
                   </div>
                   <div className="text-xs text-slate-400 sm:text-right">
