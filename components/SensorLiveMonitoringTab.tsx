@@ -876,7 +876,7 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.sensor_logs;`}
                   <th className="bg-slate-50 px-4 py-3">Humidity</th>
                   <th className="bg-slate-50 px-4 py-3">Ammonia (NH₃)</th>
                   <th className="bg-slate-50 px-4 py-3">Sound</th>
-                  <th className="bg-slate-50 px-4 py-3">Status</th>
+                  <th className="hidden bg-slate-50 px-4 py-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
@@ -906,7 +906,7 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.sensor_logs;`}
                         ? <span className="font-mono text-slate-700">{r.sound_db.toFixed(1)} dB</span>
                         : <span className="text-slate-400">—</span>}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="hidden whitespace-nowrap px-4 py-3">
                       <div className="flex items-center gap-1">
                         {[
                           { label: 'T', val: r.temp_status },
