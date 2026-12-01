@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   FileSpreadsheet,
   Activity,
@@ -98,7 +98,9 @@ function formatVideoDropdownLabel(vid: string): string {
   return vid;
 }
 
-export default function ResearchDatasetsTab() {
+export default function ResearchDatasetsTab({ isActive = true }: { isActive?: boolean }) {
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
   const [activeSheet, setActiveSheet] = useState<ExcelSheetName>('behavior_events');
   const [selectedDay, setSelectedDay] = useState<string>('');
   const [selectedVideo, setSelectedVideo] = useState<string>('all');
@@ -186,11 +188,11 @@ export default function ResearchDatasetsTab() {
     fetchDataset(false);
   }, [fetchDataset]);
 
-  // CPU-friendly background polling every 60 seconds while tab is visible
+  // CPU-friendly background polling every 60 seconds while tab is visible & active
   useEffect(() => {
     if (!liveEnabled) return;
     const timer = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      if (isActiveRef.current && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
         fetchDataset(true);
       }
     }, 60000);

@@ -1180,7 +1180,20 @@ function DetectionQueueList({
 export default function DashboardPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<DashboardTab>('sensors');
+  const [visitedTabs, setVisitedTabs] = useState<Record<DashboardTab, boolean>>({
+    sensors: true,
+    results: false,
+    datasets: false,
+    queue: false,
+    testing: false,
+    staff: false,
+    settings: false,
+  });
   const [sensorInitialMode, setSensorInitialMode] = useState<'live' | 'recorded'>('live');
+
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev[activeTab] ? prev : { ...prev, [activeTab]: true }));
+  }, [activeTab]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<Record<string, boolean>>({});
   const [latestLiveSensor, setLatestLiveSensor] = useState<{
@@ -2967,9 +2980,11 @@ export default function DashboardPage() {
 
       <main className="mx-auto max-w-7xl p-3 sm:p-6 lg:p-8">
 
-        {/* RESULTS TAB */}
-        {activeTab === 'results' && (
-          <BehaviorResultsTab key={dataVersion} />
+        {/* RESULTS TAB (kept mounted once visited to preserve filters across tab switches) */}
+        {visitedTabs.results && (
+          <div className={activeTab === 'results' ? 'block' : 'hidden'}>
+            <BehaviorResultsTab key={dataVersion} isActive={activeTab === 'results'} />
+          </div>
         )}
 
         {/* DETECTION QUEUE TAB */}
@@ -3214,24 +3229,32 @@ export default function DashboardPage() {
           <SensorLiveMonitoringTab initialMode={sensorInitialMode} />
         </div>
 
-        {/* RESEARCH LOGS & DATASETS TAB (Excel: behavior_events, detection_tracking, observation_windows, environment_readings) */}
-        {activeTab === 'datasets' && (
-          <ResearchDatasetsTab />
+        {/* RESEARCH LOGS & DATASETS TAB (kept mounted once visited to preserve Day/Video/Chicken filters) */}
+        {visitedTabs.datasets && (
+          <div className={activeTab === 'datasets' ? 'block' : 'hidden'}>
+            <ResearchDatasetsTab isActive={activeTab === 'datasets'} />
+          </div>
         )}
 
-        {/* TEMPORARY TESTING TAB (Summary Dashboard, 10-Hr Schedule Audit, Per-Chicken Breakdown) */}
-        {activeTab === 'testing' && (
-          <TestingAuditTab />
+        {/* TEMPORARY TESTING TAB (kept mounted once visited to preserve Day/Video/Chicken filters) */}
+        {visitedTabs.testing && (
+          <div className={activeTab === 'testing' ? 'block' : 'hidden'}>
+            <TestingAuditTab isActive={activeTab === 'testing'} />
+          </div>
         )}
 
-        {/* STAFF ACCOUNTS TAB (administrators only) */}
-        {isAdminUser && activeTab === 'staff' && (
-          <StaffAccountsTab currentUsername={sessionUser?.username} />
+        {/* STAFF ACCOUNTS TAB (administrators only — kept mounted once visited) */}
+        {isAdminUser && visitedTabs.staff && (
+          <div className={activeTab === 'staff' ? 'block' : 'hidden'}>
+            <StaffAccountsTab currentUsername={sessionUser?.username} />
+          </div>
         )}
 
-        {/* SETTINGS TAB (administrators only — Data Retention, SQL Archive & Restore) */}
-        {isAdminUser && activeTab === 'settings' && (
-          <AdminSettingsTab currentUsername={sessionUser?.username} onDataChanged={refreshAll} />
+        {/* SETTINGS TAB (administrators only — kept mounted once visited) */}
+        {isAdminUser && visitedTabs.settings && (
+          <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
+            <AdminSettingsTab currentUsername={sessionUser?.username} onDataChanged={refreshAll} />
+          </div>
         )}
 
       </main>

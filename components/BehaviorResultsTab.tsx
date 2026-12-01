@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Bird,
   Calendar,
@@ -568,7 +568,9 @@ function getDailyPotentialStressFactors(
   };
 }
 
-export default function BehaviorResultsTab() {
+export default function BehaviorResultsTab({ isActive = true }: { isActive?: boolean }) {
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
   const [intervals, setIntervals] = useState<IntervalTelemetry[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isBackgroundSyncing, setIsBackgroundSyncing] = useState<boolean>(false);
@@ -626,9 +628,9 @@ export default function BehaviorResultsTab() {
       }
     }
     loadTelemetry(false);
-    // Egress-friendly background polling every 45 seconds while tab is visible (instant refresh on job completion via dataVersion)
+    // Egress-friendly background polling every 45 seconds while tab is visible & active (instant refresh on job completion via dataVersion)
     const pollTimer = window.setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      if (isActiveRef.current && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
         loadTelemetry(true);
       }
     }, 45000);

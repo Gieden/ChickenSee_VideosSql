@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   FlaskConical,
   RefreshCw,
@@ -155,7 +155,9 @@ function fmtInt(val: number): string {
   return Math.round(val).toLocaleString();
 }
 
-export default function TestingAuditTab() {
+export default function TestingAuditTab({ isActive = true }: { isActive?: boolean }) {
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
   const [subTab, setSubTab] = useState<TestingSubTab>('summary');
   const [data, setData] = useState<TestingAuditPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -194,9 +196,9 @@ export default function TestingAuditTab() {
 
   useEffect(() => {
     fetchAudit(false);
-    // Real-time background polling every 30 seconds so newly processed videos appear automatically (egress-friendly)
+    // Real-time background polling every 30 seconds while tab is visible & active (egress-friendly)
     const timer = window.setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      if (isActiveRef.current && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
         fetchAudit(true);
       }
     }, 30000);
