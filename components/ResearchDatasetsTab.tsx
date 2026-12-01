@@ -717,9 +717,6 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
             <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               Research & Tracking Datasets
             </h1>
-            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-              Standardized behavioral analysis, computer-vision detections, observation windows, and microclimate telemetry.
-            </p>
           </div>
 
           {/* Action buttons */}
@@ -785,23 +782,20 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
 
         {/* ── Download All Logs for a Specific Day (.zip) ──────────────────── */}
         {availableDates.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200/80 bg-orange-50/50 px-3.5 py-2.5">
-            <div className="flex items-center gap-2 text-xs text-slate-700">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200/80 bg-orange-50/50 px-4 py-2.5 sm:flex-nowrap">
+            <div className="flex shrink-0 items-center gap-2 text-xs text-slate-700">
               <FolderArchive className="h-4 w-4 shrink-0 text-orange-600" />
-              <span className="font-semibold text-slate-800">Download All Day Logs:</span>
-              <span className="hidden text-slate-500 sm:inline">
-                Exports all 4 sheets (behavior, tracking, windows, sensors) across every video recorded on that day.
-              </span>
+              <span className="font-semibold text-slate-800 whitespace-nowrap">Download All Day Logs:</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <div className="flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                 <select
                   aria-label="Select date to download all logs"
                   value={selectedExportDate}
                   onChange={(e) => setSelectedExportDate(e.target.value)}
                   disabled={exportingDay}
-                  className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden disabled:opacity-60"
+                  className="h-8 rounded-lg border border-orange-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-orange-500 focus:outline-hidden disabled:opacity-60"
                 >
                   {availableDates.map((d) => {
                     const count = videosCountByDate[d] || 0;
@@ -817,7 +811,7 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
                 type="button"
                 onClick={exportDayLogsZip}
                 disabled={exportingDay || !selectedExportDate}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {exportingDay ? (
                   <>
@@ -874,20 +868,19 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
           </nav>
         </div>
 
-        {/* Description Banner for Active Sheet */}
-        <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-          <span>{SHEETS.find((s) => s.key === activeSheet)?.description}</span>
+        {/* Active Sheet indicator */}
+        <div className="mt-3 flex items-center justify-end text-xs text-slate-500">
           <span className="font-mono font-medium text-slate-700">
             Active Sheet: <strong className="text-orange-700">{activeSheet}</strong>
           </span>
         </div>
       </div>
 
-      {/* ── Global Sheet Controls (Day, Video, Chicken, ID Format, Search) ─ */}
-      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+      {/* ── Global Sheet Controls (Day, Video, Chicken, Search) ──────────── */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
         <div
-          className={`grid grid-cols-1 gap-3 ${
-            activeSheet !== 'environment_readings' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+            activeSheet !== 'environment_readings' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
           }`}
         >
           {/* Day Filter */}
@@ -979,77 +972,25 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
               </select>
             </div>
           )}
-        </div>
-
-        {/* Bottom row: ID Format + Telemetry Pill + Search Bar */}
-        <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Chicken ID Format Toggle */}
-            {activeSheet !== 'environment_readings' && (
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-bold text-slate-600">ID Format:</span>
-                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setIdFormat('short')}
-                    className={`rounded-md px-2 py-0.5 transition ${
-                      idFormat === 'short'
-                        ? 'bg-white font-bold text-orange-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    H1...R1
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIdFormat('ch')}
-                    className={`rounded-md px-2 py-0.5 transition ${
-                      idFormat === 'ch'
-                        ? 'bg-white font-bold text-orange-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    CH01...CH06
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIdFormat('profile')}
-                    className={`rounded-md px-2 py-0.5 transition ${
-                      idFormat === 'profile'
-                        ? 'bg-white font-bold text-orange-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Profiles
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {activeSheet !== 'environment_readings' && (
-              selectedVideo.includes('2026-11-13') || (selectedVideo === 'all' && selectedDay === '2026-11-13') ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                  Exact Research Data (ChickenSee-Raw-Data.xlsx)
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-600">
-                  Analyzed Video Telemetry
-                </span>
-              )
-            )}
-          </div>
-
           {/* Search Bar */}
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search ${activeSheet}...`}
-              className="h-9 w-full rounded-lg border border-slate-300 bg-slate-50/50 pl-8 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-orange-500 focus:bg-white focus:ring-1 focus:ring-orange-500 focus:outline-hidden"
-            />
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="research-filter-search"
+              className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+            >
+              Search
+            </label>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <input
+                id="research-filter-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${activeSheet}...`}
+                className="h-9 w-full rounded-lg border border-slate-300 bg-slate-50/50 pl-8 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-orange-500 focus:bg-white focus:ring-1 focus:ring-orange-500 focus:outline-hidden"
+              />
+            </div>
           </div>
         </div>
       </div>

@@ -1709,16 +1709,11 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
               <Calendar className="h-5 w-5 text-orange-600" />
               <h2 className="text-base sm:text-lg font-bold text-slate-900">Telemetry &amp; Behavior Range Filter</h2>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              {isLoading && recordedDates.length === 0 ? (
-                <span className="font-medium text-amber-700">Fetching available recorded days and sensor data…</span>
-              ) : (
-                <>
-                  Only days with recorded behavior or telemetry can be selected · {recordedDates.length} {recordedDates.length === 1 ? 'day' : 'days'} available
-                  {recordedDates.length > 0 && latestRecorded ? ` (latest ${formatLongDay(latestRecorded)}).` : '.'}
-                </>
-              )}
-            </p>
+            {isLoading && recordedDates.length === 0 && (
+              <p className="mt-1 text-xs font-medium text-amber-700">
+                Fetching available recorded days and sensor data…
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1934,9 +1929,6 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900">Chicken Profiles</h2>
-            <p className="text-xs text-slate-500">
-              Individual summaries · {dateRangeLabel} · 6:00 AM-5:00PM · 5 hens and 1 rooster
-            </p>
           </div>
           <span className="self-start rounded-full border border-orange-300 bg-orange-50/80 px-3 py-1 text-[10px] font-bold tracking-wider text-orange-700 uppercase">
             INDIVIDUAL VIEW
@@ -1951,11 +1943,11 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
               : 'border-emerald-200/90 bg-emerald-50/70 text-emerald-950'
           }`}
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-center gap-2.5">
             {isLoading ? (
-              <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-amber-600" />
+              <RotateCcw className="h-4 w-4 shrink-0 animate-spin text-amber-600" />
             ) : (
-              <Radio className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <Radio className="h-4 w-4 shrink-0 text-emerald-600" />
             )}
             <div>
               <div className="flex items-center gap-2">
@@ -1973,11 +1965,11 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-[11px] text-slate-600">
-                {isLoading
-                  ? 'Please wait a few seconds while the system loads recorded behavior intervals and sensor telemetry.'
-                  : 'Current profile totals come from recorded behavior intervals. Environmental values are blank when no matching sensor readings were recorded.'}
-              </p>
+              {isLoading && (
+                <p className="mt-1 text-[11px] text-slate-600">
+                  Please wait a few seconds while the system loads recorded behavior intervals and sensor telemetry.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -2092,16 +2084,10 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
               style={{ backgroundColor: selectedBird.tagColorHex }}
             />
             <h3 className="text-lg font-bold text-slate-900">
-              {selectedBird.name}{' '}
-              <span className="text-sm font-normal text-slate-500">
-                {selectedBird.role} · {selectedBird.tagColorName}
-              </span>
+              {selectedBird.name}
             </h3>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500">
-              Selected range: {dateRangeLabel} · 6:00 AM-5:00 PM
-            </span>
             <span
               className={`rounded-full px-3.5 py-1 text-xs font-bold text-white shadow-xs ${
                 overallStatus === 'Normal' ? 'bg-emerald-500' : 'bg-amber-500'
@@ -2577,9 +2563,6 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-6">
           <div>
             <h3 className="text-xl font-bold tracking-tight text-slate-900">Behavior Statistics</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              4 behaviors · {nWindows} windows per behavior
-            </p>
           </div>
 
           {/* 4 Top Metric Cards (Feeding, Drinking, Isolated, Inactive) */}
@@ -2597,9 +2580,6 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
                     </span>
                     <span className="text-xs font-medium text-slate-400">mean</span>
                   </div>
-                  <p className="mt-2 text-xs text-slate-500">
-                    Median {stat.median}% · {stat.nWindows} windows
-                  </p>
                 </div>
                 {/* Yellow / Orange Accent Line */}
                 <div

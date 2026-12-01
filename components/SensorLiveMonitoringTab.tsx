@@ -368,9 +368,6 @@ export default function SensorLiveMonitoringTab({
           >
             <Database className="h-3.5 w-3.5" />
             <span>Recorded Data Sensors</span>
-            <span className="rounded-full bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-200">
-              sensors.sqlite
-            </span>
           </button>
         </div>
       </div>

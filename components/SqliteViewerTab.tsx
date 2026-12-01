@@ -608,21 +608,7 @@ export default function SqliteViewerTab() {
               <Database className="h-6 w-6" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">sensors.sqlite</h2>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Live SQLite Bridge
-                </span>
-                {overview && (
-                  <span className="rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
-                    {overview.totalFiles} {overview.totalFiles === 1 ? 'file' : 'files'}
-                  </span>
-                )}
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Synchronized chicken coop environmental telemetry, organized by calendar date with pre-calculated averages.
-              </p>
+              <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">sensors.sqlite</h2>
             </div>
           </div>
 
@@ -666,9 +652,6 @@ export default function SqliteViewerTab() {
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5 text-orange-500" />
                 Flock Environmental Overview (Calculated Averages)
-              </span>
-              <span className="text-[11px] text-slate-400 font-medium">
-                Aggregated from {overview.totalReadings.toLocaleString()} telemetry readings
               </span>
             </div>
 
@@ -817,10 +800,6 @@ export default function SqliteViewerTab() {
                       {group.fileCount} {group.fileCount === 1 ? 'sensors.sqlite instance' : 'sensors.sqlite instances'}
                     </span>
                   </div>
-
-                  <span className="text-[11px] font-semibold text-slate-400">
-                    {group.totalReadings.toLocaleString()} readings generated on this date
-                  </span>
                 </div>
 
                 {/* Unified Day Card vs Grid of individual instances */}
@@ -1016,18 +995,10 @@ export default function SqliteViewerTab() {
                   <h3 className="text-lg font-extrabold text-slate-900 tracking-tight">
                     sensors.sqlite <span className="text-orange-600">·</span>{' '}
                     {selectedSession.dateLabel || selectedSession.sessionLabel || selectedSession.sessionTime}
-                    {selectedSession.sessionFolder?.includes('Folders') || selectedSession.storagePath.includes('unified')
-                      ? ' (All Day · Unified)'
-                      : ''}
                   </h3>
                   <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
                     {formatBytes(selectedSession.size)}
                   </span>
-                  {modalAverages?.totalReadings ? (
-                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                      {modalAverages.totalReadings.toLocaleString()} real-time records
-                    </span>
-                  ) : null}
                 </div>
                 <p className="mt-1 text-xs text-slate-500 font-mono">
                   📁 {selectedSession.sessionFolder || selectedSession.storagePath}
