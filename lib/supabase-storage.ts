@@ -61,15 +61,26 @@ function recordObjectVersion(storagePath: string, uploadedAt?: string, size?: nu
 
 function shouldCacheDownload(storagePath: string): boolean {
   const lower = storagePath.toLowerCase();
-  // Never cache live-mutating status/manifest/preview files
+  // Never cache live-mutating status/manifest/preview/auth files
   if (
     lower.endsWith('queue_status.json') ||
     lower.endsWith('live_detection.jpg') ||
-    lower.endsWith('.archive-manifest.json')
+    lower.endsWith('.archive-manifest.json') ||
+    lower.endsWith('staff-accounts.json') ||
+    lower.startsWith('auth/')
   ) {
     return false;
   }
   return lower.endsWith('.json') || lower.endsWith('.sqlite') || lower.endsWith('.db');
+}
+
+function evictCachedDownload(storagePath: string) {
+  const prev = downloadCache.get(storagePath);
+  if (prev) {
+    downloadCache.delete(storagePath);
+    downloadCacheBytes = Math.max(0, downloadCacheBytes - prev.size);
+  }
+  latestObjectVersions.delete(storagePath);
 }
 
 function getCachedDownload(storagePath: string): Blob | null {
@@ -405,14 +416,17 @@ export async function uploadStorageFile(
   body: string | Uint8Array | ArrayBuffer,
   contentType = 'application/octet-stream',
 ) {
+  const cacheControl = shouldCacheDownload(storagePath) ? '3600' : '0';
   const { error } = await getStorageClient()
     .storage
     .from(getBucketName())
-    .upload(storagePath, body, { contentType, upsert: true });
+    .upload(storagePath, body, { contentType, upsert: true, cacheControl });
 
   if (error) {
     throw new Error(`Failed to upload Supabase Storage object "${storagePath}": ${error.message}`);
   }
+
+  evictCachedDownload(storagePath);
 }
 
 export async function deleteStorageFiles(storagePaths: string[]) {
@@ -425,6 +439,10 @@ export async function deleteStorageFiles(storagePaths: string[]) {
 
   if (error) {
     throw new Error(`Failed to delete Supabase Storage objects: ${error.message}`);
+  }
+
+  for (const p of storagePaths) {
+    evictCachedDownload(p);
   }
 }
 

@@ -9,6 +9,9 @@ import {
 } from '@/lib/auth';
 import { authenticateStaff } from '@/lib/staff-accounts';
 
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
 export async function POST(req: NextRequest) {
