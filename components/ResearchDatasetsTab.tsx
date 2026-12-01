@@ -1216,7 +1216,7 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
                   <th className="py-2.5 px-3 border-r border-orange-600/60 text-center">track_id</th>
                   <th className="py-2.5 px-4 border-r border-orange-600/60">chicken_id</th>
                   <th className="py-2.5 px-3 border-r border-orange-600/60">saddle_color</th>
-                  <th className="py-2.5 px-3 border-r border-orange-600/60">identity_status</th>
+                  <th className="hidden py-2.5 px-3 border-r border-orange-600/60">identity_status</th>
                   <th className="py-2.5 px-3 border-r border-orange-600/60">behavior</th>
                   <th className="py-2.5 px-3 border-r border-orange-600/60">start_time</th>
                   <th className="py-2.5 px-3 border-r border-orange-600/60">end_time</th>
@@ -1244,7 +1244,7 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
                       <td className="py-2 px-3 border-r border-slate-200 capitalize text-slate-700">
                         {row.saddle_color}
                       </td>
-                      <td className="py-2 px-3 border-r border-slate-200 text-[11px] text-slate-600">
+                      <td className="hidden py-2 px-3 border-r border-slate-200 text-[11px] text-slate-600">
                         <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 font-sans font-medium text-slate-700">
                           {row.identity_status}
                         </span>
