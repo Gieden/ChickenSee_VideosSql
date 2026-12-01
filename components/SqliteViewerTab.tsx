@@ -1376,7 +1376,145 @@ export default function SqliteViewerTab() {
                   const startIndex = (modalTablePage - 1) * modalTablePageSize;
                   const paginatedRows = serverPaged ? filtered : filtered.slice(startIndex, startIndex + modalTablePageSize);
 
-                  // Columns to highlight
+                  // Sensor Telemetry table: match Live Sensor Monitoring's clean 5-column layout
+                  if (modalActiveTable === 'sensor_logs') {
+                    const colIdx = (name: string) =>
+                      activeTbl.columns.findIndex((c) => c.toLowerCase() === name);
+                    const idxCaptured = colIdx('captured_at');
+                    const idxRecorded = colIdx('recorded_at');
+                    const idxTemp = colIdx('temperature');
+                    const idxHum = colIdx('humidity');
+                    const idxNh3 = colIdx('ammonia_ppm');
+                    const idxSound = colIdx('sound_db');
+
+                    const formatRecordedCell = (raw: unknown) => {
+                      if (raw === null || raw === undefined || raw === '') {
+                        return { time: '—', date: '' };
+                      }
+                      const d = new Date(String(raw));
+                      if (isNaN(d.getTime())) {
+                        return { time: String(raw), date: '' };
+                      }
+                      return {
+                        time: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                        date: d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }),
+                      };
+                    };
+
+                    return (
+                      <div className="rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+                        <div className="overflow-x-auto max-h-[22rem]">
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 shadow-[0_1px_2px_rgba(0,0,0,0.06)] text-xs font-semibold text-slate-600">
+                              <tr>
+                                <th className="bg-slate-50 px-4 py-3 sm:px-6">Recorded At</th>
+                                <th className="bg-slate-50 px-4 py-3">Temperature</th>
+                                <th className="bg-slate-50 px-4 py-3">Humidity</th>
+                                <th className="bg-slate-50 px-4 py-3">Ammonia (NH₃)</th>
+                                <th className="bg-slate-50 px-4 py-3">Sound</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 bg-white">
+                              {paginatedRows.length === 0 ? (
+                                <tr>
+                                  <td colSpan={5} className="p-8 text-center text-xs text-slate-400">
+                                    No rows matched &ldquo;{modalTableSearch}&rdquo;.
+                                  </td>
+                                </tr>
+                              ) : (
+                                paginatedRows.map((row, rIdx) => {
+                                  const rawTs =
+                                    (idxCaptured !== -1 && row[idxCaptured] != null ? row[idxCaptured] : null) ??
+                                    (idxRecorded !== -1 ? row[idxRecorded] : null);
+                                  const ts = formatRecordedCell(rawTs);
+                                  const tempVal = idxTemp !== -1 && row[idxTemp] != null ? Number(row[idxTemp]) : null;
+                                  const humVal = idxHum !== -1 && row[idxHum] != null ? Number(row[idxHum]) : null;
+                                  const nh3Val = idxNh3 !== -1 && row[idxNh3] != null ? Number(row[idxNh3]) : null;
+                                  const soundVal = idxSound !== -1 && row[idxSound] != null ? Number(row[idxSound]) : null;
+
+                                  return (
+                                    <tr key={rIdx} className="transition hover:bg-slate-50/80">
+                                      <td className="whitespace-nowrap px-4 py-3 sm:px-6">
+                                        <div className="font-semibold text-slate-800">{ts.time}</div>
+                                        {ts.date && <div className="text-[11px] text-slate-400">{ts.date}</div>}
+                                      </td>
+                                      <td className="whitespace-nowrap px-4 py-3">
+                                        {tempVal !== null && !isNaN(tempVal) ? (
+                                          <span className={`font-mono font-bold ${tempVal > 28 ? 'text-rose-600' : 'text-slate-800'}`}>
+                                            {tempVal.toFixed(1)} °C
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400">—</span>
+                                        )}
+                                      </td>
+                                      <td className="whitespace-nowrap px-4 py-3">
+                                        {humVal !== null && !isNaN(humVal) ? (
+                                          <span className="font-mono text-slate-700">{humVal.toFixed(1)} %</span>
+                                        ) : (
+                                          <span className="text-slate-400">—</span>
+                                        )}
+                                      </td>
+                                      <td className="whitespace-nowrap px-4 py-3">
+                                        {nh3Val !== null && !isNaN(nh3Val) ? (
+                                          <span
+                                            className={`font-mono font-semibold ${
+                                              nh3Val > 20 ? 'text-rose-600' : nh3Val > 10 ? 'text-amber-600' : 'text-slate-700'
+                                            }`}
+                                          >
+                                            {nh3Val.toFixed(5)} ppm
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400">—</span>
+                                        )}
+                                      </td>
+                                      <td className="whitespace-nowrap px-4 py-3">
+                                        {soundVal !== null && !isNaN(soundVal) ? (
+                                          <span className="font-mono text-slate-700">{soundVal.toFixed(1)} dB</span>
+                                        ) : (
+                                          <span className="text-slate-400">—</span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {/* Pagination Bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs">
+                          <span className="text-slate-500 font-medium">
+                            Showing <span className="font-semibold text-slate-800">{totalFiltered > 0 ? startIndex + 1 : 0}</span> to{' '}
+                            <span className="font-semibold text-slate-800">{Math.min(startIndex + modalTablePageSize, totalFiltered)}</span> of{' '}
+                            <span className="font-semibold text-slate-800">{totalFiltered.toLocaleString()}</span> records
+                          </span>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleModalPageChange(modalTablePage - 1)}
+                              disabled={modalTablePage <= 1 || modalUpdating}
+                              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1 font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-40"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" /> Previous
+                            </button>
+                            <span className="font-semibold text-slate-700 px-1">
+                              Page {modalTablePage} of {totalPages}
+                            </span>
+                            <button
+                              onClick={() => handleModalPageChange(Math.min(totalPages, modalTablePage + 1))}
+                              disabled={modalTablePage >= totalPages || modalUpdating}
+                              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1 font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-40"
+                            >
+                              Next <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // Columns to highlight (for Paired Recording / other SQLite tables)
                   const highlightCols = [
                     'elapsed_seconds', 'video_time', 'captured_at', 'recorded_at',
                     'temperature', 'humidity', 'ammonia_ppm', 'sound_db',
