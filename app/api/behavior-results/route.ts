@@ -23,6 +23,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
 import {
   BirdBehaviorCounts,
@@ -241,7 +242,7 @@ async function loadSupabaseSlotAverages(dateStr: string, startH: number, endH: n
       .select('temperature, humidity, ammonia_ppm, sound_db')
       .gte('recorded_at', startIso)
       .lte('recorded_at', endIso)
-      .limit(2000);
+      .limit(500);
 
     if (error) {
       console.warn(`Supabase slot average failed for ${dateStr} [${startH}-${endH}]:`, error.message);
@@ -446,24 +447,40 @@ export async function GET(req: NextRequest) {
         }
       } catch {}
 
-      for (const [vid, meta] of Array.from(liveLogs.entries())) {
-        if (dbVideoNames.has(vid)) continue;
-        // Skip archived dates BEFORE downloading anything from Supabase Storage!
+      // Download active cloud/local behavior summaries in parallel batches of 8 for fast Vercel response
+      const activeLiveEntries = Array.from(liveLogs.entries()).filter(([vid, meta]) => {
+        if (dbVideoNames.has(vid)) return false;
         const preRec = parseRecFolderDateTime(vid);
         if (preRec?.date && isItemArchivedByDate(preRec.date, meta.updatedMs, archivedCutoffs)) {
-          continue;
+          return false;
         }
-        let rawText: string | null = null;
-        if (meta.localPath && fs.existsSync(meta.localPath)) {
-          try { rawText = fs.readFileSync(meta.localPath, 'utf-8'); } catch {}
+        return true;
+      });
+
+      const downloadedLiveTexts: Array<{ vid: string; meta: { localPath?: string; summaryCloudKey?: string; cloudKey?: string; uploadedAt?: string; updatedMs: number }; rawText: string }> = [];
+      for (let i = 0; i < activeLiveEntries.length; i += 8) {
+        const batch = activeLiveEntries.slice(i, i + 8);
+        const batchRes = await Promise.all(
+          batch.map(async ([vid, meta]) => {
+            let rawText: string | null = null;
+            if (meta.localPath && fs.existsSync(meta.localPath)) {
+              try { rawText = fs.readFileSync(meta.localPath, 'utf-8'); } catch {}
+            }
+            if (!rawText && meta.summaryCloudKey) {
+              try { rawText = await (await downloadStorageFile(meta.summaryCloudKey)).text(); } catch {}
+            }
+            if (!rawText && meta.cloudKey) {
+              try { rawText = await (await downloadStorageFile(meta.cloudKey)).text(); } catch {}
+            }
+            return rawText ? { vid, meta, rawText } : null;
+          }),
+        );
+        for (const item of batchRes) {
+          if (item) downloadedLiveTexts.push(item);
         }
-        if (!rawText && meta.summaryCloudKey) {
-          try { rawText = await (await downloadStorageFile(meta.summaryCloudKey)).text(); } catch {}
-        }
-        if (!rawText && meta.cloudKey) {
-          try { rawText = await (await downloadStorageFile(meta.cloudKey)).text(); } catch {}
-        }
-        if (!rawText) continue;
+      }
+
+      for (const { vid, meta, rawText } of downloadedLiveTexts) {
         try {
           const fl = JSON.parse(rawText);
           const parsedRec = parseRecFolderDateTime(String(fl.video || vid));
@@ -561,47 +578,48 @@ export async function GET(req: NextRequest) {
       const roundOpt = (val: number | null, digits: number) =>
         val === null ? null : Number(val.toFixed(digits));
 
-      const builtIntervals: IntervalTelemetry[] = [];
-      for (const group of Array.from(grouped.values())) {
-        const pairedTemp = roundOpt(averageAvailableSensorValues(group.tempValues), 1);
-        const pairedHum = roundOpt(averageAvailableSensorValues(group.humidityValues), 1);
-        const pairedNh3 = roundOpt(averageAvailableSensorValues(group.ammoniaValues), 5);
-        const pairedSound = roundOpt(averageAvailableSensorValues(group.soundValues), 1);
+      const builtIntervals: IntervalTelemetry[] = await Promise.all(
+        Array.from(grouped.values()).map(async (group) => {
+          const pairedTemp = roundOpt(averageAvailableSensorValues(group.tempValues), 1);
+          const pairedHum = roundOpt(averageAvailableSensorValues(group.humidityValues), 1);
+          const pairedNh3 = roundOpt(averageAvailableSensorValues(group.ammoniaValues), 5);
+          const pairedSound = roundOpt(averageAvailableSensorValues(group.soundValues), 1);
 
-        // Prefer true full-window paired sensor averages (from sensors.sqlite / behavior_summary / half_hour_metrics).
-        // Only fall back to Supabase realtime sensor_logs for any field missing from paired summaries (e.g. soundDb).
-        const needsFallback =
-          pairedTemp === null || pairedHum === null || pairedNh3 === null || pairedSound === null;
-        const sensorAvg = needsFallback
-          ? await loadSupabaseSlotAverages(group.date, group.startHour, group.endHour)
-          : null;
+          // Prefer true full-window paired sensor averages (from sensors.sqlite / behavior_summary / half_hour_metrics).
+          // Only fall back to Supabase realtime sensor_logs for any field missing from paired summaries (e.g. soundDb).
+          const needsFallback =
+            pairedTemp === null || pairedHum === null || pairedNh3 === null || pairedSound === null;
+          const sensorAvg = needsFallback
+            ? await loadSupabaseSlotAverages(group.date, group.startHour, group.endHour)
+            : null;
 
-        const tempC = pairedTemp ?? sensorAvg?.tempC ?? null;
-        const humidityPct = pairedHum ?? sensorAvg?.humidityPct ?? null;
-        const ammoniaPpm = pairedNh3 ?? sensorAvg?.ammoniaPpm ?? null;
-        const soundDb = pairedSound ?? sensorAvg?.soundDb ?? null;
-        const storedThi = roundOpt(averageAvailableSensorValues(group.thiValues), 1);
-        const thi = tempC !== null && humidityPct !== null
-          ? computeThi(tempC, humidityPct)
-          : storedThi;
-        const heatStress = thi === null ? 'Unavailable' : classifyHeatStress(thi);
+          const tempC = pairedTemp ?? sensorAvg?.tempC ?? null;
+          const humidityPct = pairedHum ?? sensorAvg?.humidityPct ?? null;
+          const ammoniaPpm = pairedNh3 ?? sensorAvg?.ammoniaPpm ?? null;
+          const soundDb = pairedSound ?? sensorAvg?.soundDb ?? null;
+          const storedThi = roundOpt(averageAvailableSensorValues(group.thiValues), 1);
+          const thi = tempC !== null && humidityPct !== null
+            ? computeThi(tempC, humidityPct)
+            : storedThi;
+          const heatStress = thi === null ? 'Unavailable' : classifyHeatStress(thi);
 
-        builtIntervals.push({
-          id: `int_${group.date.replace(/-/g, '_')}_${group.slot.replace(':', '')}`,
-          date: group.date,
-          dateLabel: formatDateLabel(group.date),
-          timeSlot: group.slot,
-          intervalLabel: `${formatDateLabel(group.date)} · ${group.slot}`,
-          fullTimeLabel: formatFullTimeLabel(group.date, group.slot),
-          tempC,
-          humidityPct,
-          ammoniaPpm,
-          soundDb,
-          thi,
-          heatStress,
-          behaviorsByBird: group.behaviorsByBird,
-        });
-      }
+          return {
+            id: `int_${group.date.replace(/-/g, '_')}_${group.slot.replace(':', '')}`,
+            date: group.date,
+            dateLabel: formatDateLabel(group.date),
+            timeSlot: group.slot,
+            intervalLabel: `${formatDateLabel(group.date)} · ${group.slot}`,
+            fullTimeLabel: formatFullTimeLabel(group.date, group.slot),
+            tempC,
+            humidityPct,
+            ammoniaPpm,
+            soundDb,
+            thi,
+            heatStress,
+            behaviorsByBird: group.behaviorsByBird,
+          };
+        }),
+      );
 
       builtIntervals.sort((a, b) => a.date.localeCompare(b.date) || a.timeSlot.localeCompare(b.timeSlot));
 
