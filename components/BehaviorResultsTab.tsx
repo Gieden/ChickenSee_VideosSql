@@ -1781,47 +1781,80 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
 
   return (
     <div className="space-y-6 text-slate-800">
-      {/* ──────────────────────── VIEW MODE SWITCHER (Overview | Detailed Results) ──────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">Behavior Results</h2>
-          <p className="text-xs text-slate-500">
-            Switch between flock overview summaries and detailed individual telemetry logs.
-          </p>
+      {/* ──────────────────────── 1. CHICKEN PROFILES (COMPACT 7-CARD BAR) ──────────────────────── */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">Chicken Profiles</h2>
+          <span className="rounded-full border border-orange-300 bg-orange-50/80 px-3 py-1 text-[10px] font-bold tracking-wider text-orange-700 uppercase">
+            {selectedBirdId === 'all_chicken' ? 'FLOCK VIEW' : 'INDIVIDUAL VIEW'}
+          </span>
         </div>
-        <div
-          role="tablist"
-          aria-label="Behavior results view mode"
-          className="inline-flex rounded-xl border border-slate-200 bg-slate-100/90 p-1 text-xs font-semibold"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'overview'}
-            onClick={() => setViewMode('overview')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 transition ${
-              viewMode === 'overview'
-                ? 'bg-white text-orange-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Activity className="h-3.5 w-3.5" />
-            <span>Overview</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'detailed'}
-            onClick={() => setViewMode('detailed')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 transition ${
-              viewMode === 'detailed'
-                ? 'bg-white text-orange-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Bird className="h-3.5 w-3.5" />
-            <span>Detailed Results</span>
-          </button>
+
+        {/* Compact Single-Row 7-Card Selector (All Chicken + Hen 1–5 + Rooster) */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+          {dynamicProfiles.map((chicken) => {
+            const isSelected = selectedBirdId === chicken.id;
+            const isAll = chicken.id === 'all_chicken';
+            const isRooster = chicken.id === 'rooster';
+            const isWhiteTag = chicken.tagColorHex.toLowerCase() === '#ffffff';
+            const henMatch = chicken.name.match(/^Hen(\d+)\s*\((.+)\)$/i);
+            const primaryLabel = isAll
+              ? 'All Chicken'
+              : isRooster
+                ? 'Rooster'
+                : henMatch
+                  ? `Hen ${henMatch[1]}:`
+                  : chicken.name;
+            const secondaryLabel = henMatch
+              ? henMatch[2] === 'YellowGreen'
+                ? 'Yellow-Green'
+                : henMatch[2]
+              : null;
+
+            return (
+              <button
+                key={chicken.id}
+                type="button"
+                onClick={() => setSelectedBirdId(chicken.id)}
+                className={`group flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-left transition-all duration-150 ${
+                  isSelected
+                    ? 'border-orange-400 bg-orange-50/80 shadow-xs ring-1 ring-orange-200/80'
+                    : 'border-slate-200/90 bg-white hover:border-orange-300 hover:bg-orange-50/30'
+                }`}
+              >
+                <div
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+                  style={{
+                    backgroundColor:
+                      isAll || isWhiteTag ? '#f8fafc' : `${chicken.tagColorHex}18`,
+                    borderColor:
+                      isAll || isWhiteTag ? '#e2e8f0' : `${chicken.tagColorHex}40`,
+                  }}
+                >
+                  <Bird
+                    className="h-4 w-4"
+                    style={{
+                      color: isAll || isWhiteTag ? '#475569' : chicken.tagColorHex,
+                    }}
+                  />
+                </div>
+                <div className="min-w-0 leading-tight">
+                  <div className="truncate text-xs font-bold text-slate-900">
+                    {primaryLabel}
+                  </div>
+                  {secondaryLabel && (
+                    <div
+                      className={`mt-0.5 truncate text-[11px] font-medium ${
+                        isSelected ? 'text-orange-800' : 'text-slate-500'
+                      }`}
+                    >
+                      {secondaryLabel}
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -2048,80 +2081,49 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         })()}
       </div>
 
-      {/* ──────────────────────── 1. CHICKEN PROFILES (COMPACT 7-CARD BAR) ──────────────────────── */}
+      {/* ──────────────────────── VIEW MODE SWITCHER (Overview | Detailed Results) ──────────────────────── */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">Chicken Profiles</h2>
-          <span className="rounded-full border border-orange-300 bg-orange-50/80 px-3 py-1 text-[10px] font-bold tracking-wider text-orange-700 uppercase">
-            {selectedBirdId === 'all_chicken' ? 'FLOCK VIEW' : 'INDIVIDUAL VIEW'}
-          </span>
-        </div>
-
-        {/* Compact Single-Row 7-Card Selector (All Chicken + Hen 1–5 + Rooster) */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
-          {dynamicProfiles.map((chicken) => {
-            const isSelected = selectedBirdId === chicken.id;
-            const isAll = chicken.id === 'all_chicken';
-            const isRooster = chicken.id === 'rooster_red';
-            const isWhiteTag = chicken.tagColorHex.toLowerCase() === '#ffffff';
-            const henMatch = chicken.name.match(/^Hen(\d+)\s*\((.+)\)$/i);
-            const primaryLabel = isAll
-              ? 'All Chicken'
-              : isRooster
-                ? 'Rooster'
-                : henMatch
-                  ? `Hen ${henMatch[1]}:`
-                  : chicken.name;
-            const secondaryLabel = henMatch
-              ? henMatch[2] === 'YellowGreen'
-                ? 'Yellow-Green'
-                : henMatch[2]
-              : null;
-
-            return (
-              <button
-                key={chicken.id}
-                type="button"
-                onClick={() => setSelectedBirdId(chicken.id)}
-                className={`group flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-left transition-all duration-150 ${
-                  isSelected
-                    ? 'border-orange-400 bg-orange-50/80 shadow-xs ring-1 ring-orange-200/80'
-                    : 'border-slate-200/90 bg-white hover:border-orange-300 hover:bg-orange-50/30'
-                }`}
-              >
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
-                  style={{
-                    backgroundColor:
-                      isAll || isWhiteTag ? '#f8fafc' : `${chicken.tagColorHex}18`,
-                    borderColor:
-                      isAll || isWhiteTag ? '#e2e8f0' : `${chicken.tagColorHex}40`,
-                  }}
-                >
-                  <Bird
-                    className="h-4 w-4"
-                    style={{
-                      color: isAll || isWhiteTag ? '#475569' : chicken.tagColorHex,
-                    }}
-                  />
-                </div>
-                <div className="min-w-0 leading-tight">
-                  <div className="truncate text-xs font-bold text-slate-900">
-                    {primaryLabel}
-                  </div>
-                  {secondaryLabel && (
-                    <div
-                      className={`mt-0.5 truncate text-[11px] font-medium ${
-                        isSelected ? 'text-orange-800' : 'text-slate-500'
-                      }`}
-                    >
-                      {secondaryLabel}
-                    </div>
-                  )}
-                </div>
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Behavior Results</h2>
+            <p className="text-xs text-slate-500">
+              Switch between flock overview summaries and detailed individual telemetry logs.
+            </p>
+          </div>
+          <div
+            role="tablist"
+            aria-label="Behavior results view mode"
+            className="inline-flex rounded-xl border border-slate-200 bg-slate-100/90 p-1 text-xs font-semibold"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'overview'}
+              onClick={() => setViewMode('overview')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 transition ${
+                viewMode === 'overview'
+                  ? 'bg-white text-orange-700 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" />
+              <span>Overview</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'detailed'}
+              onClick={() => setViewMode('detailed')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 transition ${
+                viewMode === 'detailed'
+                  ? 'bg-white text-orange-700 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Bird className="h-3.5 w-3.5" />
+              <span>Detailed Results</span>
+            </button>
+          </div>
         </div>
 
         {/* Database Sync Banner (Overview Tab) */}
