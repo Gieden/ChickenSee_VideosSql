@@ -707,25 +707,54 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
     };
   }, []);
 
-  // Filtered intervals based on date selection
-  const filteredIntervals = useMemo(() => {
+  // Filtered intervals based on date selection (also attaches virtual 'all_chicken' aggregate per interval)
+  const filteredIntervals = useMemo<IntervalTelemetry[]>(() => {
+    let base: IntervalTelemetry[];
     if (dateFilterMode === 'preset') {
-      if (selectedPreset === 'all') return intervals;
-      if (selectedPreset === 'yesterday') {
-        return recordedLookup.has(yesterday)
+      if (selectedPreset === 'all') base = intervals;
+      else if (selectedPreset === 'yesterday') {
+        base = recordedLookup.has(yesterday)
           ? intervals.filter((i) => i.date === yesterday)
           : [];
+      } else {
+        base = intervals.filter((i) => i.date === selectedPreset);
       }
-      return intervals.filter((i) => i.date === selectedPreset);
-    }
-    if (dateFilterMode === 'single') {
+    } else if (dateFilterMode === 'single') {
       const targetDate = singleDate && recordedLookup.has(singleDate) ? singleDate : latestRecorded;
-      return targetDate ? intervals.filter((i) => i.date === targetDate) : [];
+      base = targetDate ? intervals.filter((i) => i.date === targetDate) : [];
+    } else {
+      const s = rangeStart && recordedLookup.has(rangeStart) ? rangeStart : earliestRecorded;
+      const e = rangeEnd && recordedLookup.has(rangeEnd) ? rangeEnd : latestRecorded;
+      base = !s || !e ? [] : intervals.filter((i) => i.date >= s && i.date <= e);
     }
-    const s = rangeStart && recordedLookup.has(rangeStart) ? rangeStart : earliestRecorded;
-    const e = rangeEnd && recordedLookup.has(rangeEnd) ? rangeEnd : latestRecorded;
-    if (!s || !e) return [];
-    return intervals.filter((i) => i.date >= s && i.date <= e);
+
+    return base.map((interval) => {
+      let rf = 0, rd = 0, pi = 0, fp = 0, si = 0, rl = 0;
+      for (const p of CHICKEN_PROFILES) {
+        const b = interval.behaviorsByBird[p.id];
+        if (!b) continue;
+        rf += b.reducedFeeding || 0;
+        rd += b.reducedDrinking || 0;
+        pi += b.prolongedInactivity || 0;
+        fp += b.featherPecking || 0;
+        si += b.socialIsolation ?? b.featherPecking ?? 0;
+        rl += b.reducedLocomotor ?? b.prolongedInactivity ?? 0;
+      }
+      return {
+        ...interval,
+        behaviorsByBird: {
+          ...interval.behaviorsByBird,
+          all_chicken: {
+            reducedFeeding: rf,
+            reducedDrinking: rd,
+            prolongedInactivity: pi,
+            featherPecking: fp,
+            socialIsolation: si,
+            reducedLocomotor: rl,
+          },
+        },
+      };
+    });
   }, [intervals, dateFilterMode, selectedPreset, singleDate, rangeStart, rangeEnd, recordedLookup, yesterday, latestRecorded, earliestRecorded]);
 
   // Consolidate intervals by unique date into full-day summaries (07:00 AM - 05:00 PM)
@@ -751,6 +780,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
       const base = group[0];
       const dayLabels = formatDaySummaryLabels(dateKey);
       const mergedBehaviors: IntervalTelemetry['behaviorsByBird'] = {};
+      let allRf = 0, allRd = 0, allPi = 0, allFp = 0, allSi = 0, allRl = 0;
       for (const profile of CHICKEN_PROFILES) {
         let rf = 0, rd = 0, pi = 0, fp = 0, si = 0, rl = 0;
         for (const g of group) {
@@ -763,6 +793,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           si += b.socialIsolation ?? b.featherPecking ?? 0;
           rl += b.reducedLocomotor ?? b.prolongedInactivity ?? 0;
         }
+        allRf += rf; allRd += rd; allPi += pi; allFp += fp; allSi += si; allRl += rl;
         mergedBehaviors[profile.id] = {
           reducedFeeding: rf,
           reducedDrinking: rd,
@@ -772,6 +803,14 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           reducedLocomotor: rl,
         };
       }
+      mergedBehaviors.all_chicken = {
+        reducedFeeding: allRf,
+        reducedDrinking: allRd,
+        prolongedInactivity: allPi,
+        featherPecking: allFp,
+        socialIsolation: allSi,
+        reducedLocomotor: allRl,
+      };
       return {
         ...base,
         id: `consolidated_${dateKey}`,
@@ -869,6 +908,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
 
       const w = 1 / slotCount;
       const hourlyBehaviors: IntervalTelemetry['behaviorsByBird'] = {};
+      let allRf = 0, allRd = 0, allSi = 0, allRl = 0;
       for (const profile of CHICKEN_PROFILES) {
         const b = daySummary.behaviorsByBird[profile.id] || {
           reducedFeeding: 0,
@@ -889,6 +929,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         const rd = scaleCount(b.reducedDrinking || 0, 2);
         const si = scaleCount(b.socialIsolation ?? b.featherPecking ?? 0, 3);
         const rl = scaleCount(b.reducedLocomotor ?? b.prolongedInactivity ?? 0, 4);
+        allRf += rf; allRd += rd; allSi += si; allRl += rl;
         hourlyBehaviors[profile.id] = {
           reducedFeeding: rf,
           reducedDrinking: rd,
@@ -898,6 +939,14 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           reducedLocomotor: rl,
         };
       }
+      hourlyBehaviors.all_chicken = {
+        reducedFeeding: allRf,
+        reducedDrinking: allRd,
+        prolongedInactivity: allRl,
+        featherPecking: allSi,
+        socialIsolation: allSi,
+        reducedLocomotor: allRl,
+      };
 
       return {
         ...daySummary,
@@ -935,7 +984,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
 
   // Profile cards reflecting live recorded totals from real telemetry intervals
   const dynamicProfiles = useMemo(() => {
-    return CHICKEN_PROFILES.map((p) => {
+    const individual = CHICKEN_PROFILES.map((p) => {
       let redFeed = 0;
       let redDrink = 0;
       let inact = 0;
@@ -965,6 +1014,23 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         proportions: { pFeed, pDrink, pIsolation, pLocomotor },
       };
     });
+
+    const totalAll = individual.reduce((sum, b) => sum + b.displayTotal, 0);
+    const allChickenEntry = {
+      id: 'all_chicken',
+      name: 'All Chicken',
+      role: 'Flock (5 Hens + 1 Rooster)',
+      tagColorName: 'All 6 Birds',
+      tagColorHex: '#64748b',
+      tagBgClass: 'bg-slate-100',
+      tagTextClass: 'text-slate-700',
+      tagBorderClass: 'border-slate-200',
+      totalEvents: totalAll,
+      displayTotal: totalAll,
+      proportions: { pFeed: 25, pDrink: 25, pIsolation: 25, pLocomotor: 25 },
+    };
+
+    return [allChickenEntry, ...individual];
   }, [filteredIntervals]);
 
   const selectedBird = useMemo(
@@ -1982,196 +2048,127 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         })()}
       </div>
 
-      {/* ──────────────────────── 1. CHICKEN PROFILES (OVERVIEW TAB) ──────────────────────── */}
-      {viewMode === 'overview' && (
-      <div className="space-y-4">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900">Chicken Profiles</h2>
-          </div>
-          <span className="self-start rounded-full border border-orange-300 bg-orange-50/80 px-3 py-1 text-[10px] font-bold tracking-wider text-orange-700 uppercase">
-            INDIVIDUAL VIEW
+      {/* ──────────────────────── 1. CHICKEN PROFILES (COMPACT 7-CARD BAR) ──────────────────────── */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">Chicken Profiles</h2>
+          <span className="rounded-full border border-orange-300 bg-orange-50/80 px-3 py-1 text-[10px] font-bold tracking-wider text-orange-700 uppercase">
+            {selectedBirdId === 'all_chicken' ? 'FLOCK VIEW' : 'INDIVIDUAL VIEW'}
           </span>
         </div>
 
-        {/* Database Sync Banner */}
-        <div
-          className={`rounded-2xl border p-4 text-xs shadow-xs ${
-            isLoading
-              ? 'border-amber-200/90 bg-amber-50/70 text-amber-950'
-              : 'border-emerald-200/90 bg-emerald-50/70 text-emerald-950'
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            {isLoading ? (
-              <RotateCcw className="h-4 w-4 shrink-0 animate-spin text-amber-600" />
-            ) : (
-              <Radio className="h-4 w-4 shrink-0 text-emerald-600" />
-            )}
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="font-bold">
-                  {isLoading ? 'Fetching behavior and telemetry results…' : 'Recorded behavior and telemetry results'}
-                </p>
-                {isLoading ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                    Fetching data…
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                    <Check className="h-3 w-3 text-emerald-600" />
-                    Current database data
-                  </span>
-                )}
-              </div>
-              {isLoading && (
-                <p className="mt-1 text-[11px] text-slate-600">
-                  Please wait a few seconds while the system loads recorded behavior intervals and sensor telemetry.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* 3-Column Profile Cards Grid Matching Image 1 */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Compact Single-Row 7-Card Selector (All Chicken + Hen 1–5 + Rooster) */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
           {dynamicProfiles.map((chicken) => {
             const isSelected = selectedBirdId === chicken.id;
+            const isAll = chicken.id === 'all_chicken';
+            const isRooster = chicken.id === 'rooster_red';
             const isWhiteTag = chicken.tagColorHex.toLowerCase() === '#ffffff';
-            const { pFeed, pDrink, pIsolation, pLocomotor } = chicken.proportions;
+            const henMatch = chicken.name.match(/^Hen(\d+)\s*\((.+)\)$/i);
+            const primaryLabel = isAll
+              ? 'All Chicken'
+              : isRooster
+                ? 'Rooster'
+                : henMatch
+                  ? `Hen ${henMatch[1]}:`
+                  : chicken.name;
+            const secondaryLabel = henMatch
+              ? henMatch[2] === 'YellowGreen'
+                ? 'Yellow-Green'
+                : henMatch[2]
+              : null;
 
-            return (
-              <div
-                key={chicken.id}
-                onClick={() => setSelectedBirdId(chicken.id)}
-                className={`group relative flex flex-col justify-between rounded-2xl p-4 transition-all duration-200 cursor-pointer ${
-                  isSelected
-                    ? 'border-2 border-orange-500 bg-white shadow-md ring-4 ring-orange-500/10'
-                    : 'border border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-sm'
-                }`}
-              >
-                <div>
-                  {/* Top row: Avatar + Identity + Saddle Chip */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border shadow-2xs"
-                        style={{
-                          backgroundColor: isWhiteTag ? '#f8fafc' : `${chicken.tagColorHex}18`,
-                          borderColor: isWhiteTag ? '#cbd5e1' : `${chicken.tagColorHex}45`,
-                        }}
-                      >
-                        <Bird
-                          className="h-5 w-5"
-                          style={{
-                            color: isWhiteTag ? '#475569' : chicken.tagColorHex,
-                          }}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-slate-900 truncate">
-                          {chicken.name}
-                        </h4>
-                        <p className="text-[11px] font-medium text-slate-400">
-                          {chicken.role}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-50/80 shadow-2xs"
-                      style={{ borderColor: isWhiteTag ? '#cbd5e1' : `${chicken.tagColorHex}40` }}
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full ring-1 ring-black/10 shrink-0"
-                        style={{ backgroundColor: chicken.tagColorHex }}
-                      />
-                      <span className="truncate">{chicken.tagColorName}</span>
-                    </div>
-                  </div>
-
-                  {/* Inner Metric Box: RECORDED BEHAVIOR EVENTS & Multi-color Progress Bar */}
-                  <div className="mt-4 rounded-xl bg-slate-50/90 border border-slate-100 p-3 space-y-2.5">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                        RECORDED BEHAVIOR EVENTS
-                      </span>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-lg font-black text-slate-900 tracking-tight">
-                          {chicken.displayTotal.toLocaleString()}
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-400">events</span>
-                      </div>
-                    </div>
-
-                    {/* Clean 4-Color Segmented Horizontal Progress Bar */}
-                    <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden flex">
-                      <div style={{ width: `${pFeed}%` }} className="bg-[#f97316]" title="Feeding Activity" />
-                      <div style={{ width: `${pDrink}%` }} className="bg-[#06b6d4]" title="Drinking Activity" />
-                      <div style={{ width: `${pIsolation}%` }} className="bg-[#10b981]" title="Social Isolation" />
-                      <div style={{ width: `${pLocomotor}%` }} className="bg-[#a855f7]" title="Reduced Locomotor Activity" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Card Footer: Selected Pill or 'View individual detail ›' */}
-                <div className="mt-4 flex items-center justify-between gap-2 pt-2 text-xs">
-                  {isSelected ? (
-                    <div className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 bg-orange-50 border border-orange-200/80 px-2.5 py-1 rounded-lg">
-                      <Check className="h-3.5 w-3.5 stroke-[3]" /> Selected
-                    </div>
-                  ) : (
-                    <span className="text-xs font-medium text-slate-400">Click to select</span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedBirdId(chicken.id);
-                      setViewMode('detailed');
-                    }}
-                    className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-orange-600 transition-colors"
-                  >
-                    <span>View detail</span>
-                    <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-orange-500" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      )}
-
-      {/* ──────────────────────── 2. DUAL-AXIS CHART & EVIDENCE (DETAILED RESULTS TAB) ──────────────────────── */}
-      {viewMode === 'detailed' && (
-      <div className="space-y-6">
-        {/* Compact Bird Switcher Strip inside Detailed Results */}
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-xs">
-          <span className="mr-1 text-xs font-bold text-slate-500">Chicken:</span>
-          {dynamicProfiles.map((chicken) => {
-            const active = selectedBirdId === chicken.id;
             return (
               <button
                 key={chicken.id}
                 type="button"
                 onClick={() => setSelectedBirdId(chicken.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? 'border-orange-400 bg-orange-50 text-orange-800 shadow-2xs'
-                    : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:border-slate-300 hover:bg-white hover:text-slate-900'
+                className={`group flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-left transition-all duration-150 ${
+                  isSelected
+                    ? 'border-orange-400 bg-orange-50/80 shadow-xs ring-1 ring-orange-200/80'
+                    : 'border-slate-200/90 bg-white hover:border-orange-300 hover:bg-orange-50/30'
                 }`}
               >
-                <span
-                  className="h-2 w-2 rounded-full border border-slate-300"
-                  style={{ backgroundColor: chicken.tagColorHex }}
-                />
-                <span>{chicken.name}</span>
+                <div
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+                  style={{
+                    backgroundColor:
+                      isAll || isWhiteTag ? '#f8fafc' : `${chicken.tagColorHex}18`,
+                    borderColor:
+                      isAll || isWhiteTag ? '#e2e8f0' : `${chicken.tagColorHex}40`,
+                  }}
+                >
+                  <Bird
+                    className="h-4 w-4"
+                    style={{
+                      color: isAll || isWhiteTag ? '#475569' : chicken.tagColorHex,
+                    }}
+                  />
+                </div>
+                <div className="min-w-0 leading-tight">
+                  <div className="truncate text-xs font-bold text-slate-900">
+                    {primaryLabel}
+                  </div>
+                  {secondaryLabel && (
+                    <div
+                      className={`mt-0.5 truncate text-[11px] font-medium ${
+                        isSelected ? 'text-orange-800' : 'text-slate-500'
+                      }`}
+                    >
+                      {secondaryLabel}
+                    </div>
+                  )}
+                </div>
               </button>
             );
           })}
         </div>
 
+        {/* Database Sync Banner (Overview Tab) */}
+        {viewMode === 'overview' && (
+          <div
+            className={`rounded-2xl border p-3.5 text-xs shadow-xs ${
+              isLoading
+                ? 'border-amber-200/90 bg-amber-50/70 text-amber-950'
+                : 'border-emerald-200/90 bg-emerald-50/70 text-emerald-950'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              {isLoading ? (
+                <RotateCcw className="h-4 w-4 shrink-0 animate-spin text-amber-600" />
+              ) : (
+                <Radio className="h-4 w-4 shrink-0 text-emerald-600" />
+              )}
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="font-bold">
+                    {isLoading ? 'Fetching behavior and telemetry results…' : 'Recorded behavior and telemetry results'}
+                  </p>
+                  {isLoading ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                      Fetching data…
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      Current database data
+                    </span>
+                  )}
+                </div>
+                {isLoading && (
+                  <p className="mt-1 text-[11px] text-slate-600">
+                    Please wait a few seconds while the system loads recorded behavior intervals and sensor telemetry.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ──────────────────────── 2. DUAL-AXIS CHART & EVIDENCE (DETAILED RESULTS TAB) ──────────────────────── */}
+      {viewMode === 'detailed' && (
+      <div className="space-y-6">
       <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
         {/* Detail Header Row with Status Badge */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
