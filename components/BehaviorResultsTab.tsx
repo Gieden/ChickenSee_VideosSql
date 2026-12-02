@@ -982,9 +982,9 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
     );
   }, [chartSeriesIntervals, safeChartSlideIndex, effectiveWindowSize]);
 
-  // Profile cards reflecting live recorded totals from real telemetry intervals
+  // Profile cards reflecting live recorded totals from real telemetry intervals (designated 6 birds + All Chicken)
   const dynamicProfiles = useMemo(() => {
-    const individual = CHICKEN_PROFILES.map((p) => {
+    const individual = CHICKEN_PROFILES.filter((p) => p.id !== 'chicken_orange').map((p) => {
       let redFeed = 0;
       let redDrink = 0;
       let inact = 0;
