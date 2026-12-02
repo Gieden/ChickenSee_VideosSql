@@ -1816,11 +1816,10 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
                 key={chicken.id}
                 type="button"
                 onClick={() => setSelectedBirdId(chicken.id)}
-                className={`group flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-left transition-all duration-150 ${
-                  isSelected
-                    ? 'border-orange-400 bg-orange-50/80 shadow-xs ring-1 ring-orange-200/80'
-                    : 'border-slate-200/90 bg-white hover:border-orange-300 hover:bg-orange-50/30'
-                }`}
+                className={`group flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-left transition-all duration-150 ${isSelected
+                  ? 'border-orange-400 bg-orange-50/80 shadow-xs ring-1 ring-orange-200/80'
+                  : 'border-slate-200/90 bg-white hover:border-orange-300 hover:bg-orange-50/30'
+                  }`}
               >
                 <div
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
@@ -1844,9 +1843,8 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
                   </div>
                   {secondaryLabel && (
                     <div
-                      className={`mt-0.5 truncate text-[11px] font-medium ${
-                        isSelected ? 'text-orange-800' : 'text-slate-500'
-                      }`}
+                      className={`mt-0.5 truncate text-[11px] font-medium ${isSelected ? 'text-orange-800' : 'text-slate-500'
+                        }`}
                     >
                       {secondaryLabel}
                     </div>
@@ -1859,45 +1857,98 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
       </div>
 
       {/* ──────────────────────── VIEW MODE SWITCHER (Overview | Detailed Results) ──────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">Behavior Results</h2>
-          <p className="text-xs text-slate-500">
-            Switch between flock overview summaries and detailed individual telemetry logs.
-          </p>
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">Behavior Results</h2>
+          <span className="text-xs font-medium text-slate-400">
+            Viewing {selectedBird.name}
+          </span>
         </div>
         <div
           role="tablist"
           aria-label="Behavior results view mode"
-          className="inline-flex rounded-xl border border-slate-200 bg-slate-100/90 p-1 text-xs font-semibold"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
         >
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'overview'}
             onClick={() => setViewMode('overview')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 transition ${
+            className={`group flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-3.5 text-left transition-all ${
               viewMode === 'overview'
-                ? 'bg-white text-orange-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'border-orange-500 bg-orange-50/70 shadow-sm'
+                : 'border-slate-200 bg-slate-50/60 hover:border-orange-300 hover:bg-white'
             }`}
           >
-            <Activity className="h-3.5 w-3.5" />
-            <span>Overview</span>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
+                  viewMode === 'overview'
+                    ? 'bg-orange-600 text-white shadow-xs'
+                    : 'bg-white text-slate-500 border border-slate-200 group-hover:text-orange-600'
+                }`}
+              >
+                <Activity className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div
+                  className={`text-sm font-bold sm:text-base ${
+                    viewMode === 'overview' ? 'text-orange-950' : 'text-slate-800'
+                  }`}
+                >
+                  Overview
+                </div>
+                <p className="truncate text-xs text-slate-500">
+                  Behavior statistics, summary cards &amp; averages
+                </p>
+              </div>
+            </div>
+            {viewMode === 'overview' && (
+              <span className="shrink-0 rounded-full bg-orange-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                Active
+              </span>
+            )}
           </button>
+
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'detailed'}
             onClick={() => setViewMode('detailed')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 transition ${
+            className={`group flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-3.5 text-left transition-all ${
               viewMode === 'detailed'
-                ? 'bg-white text-orange-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'border-orange-500 bg-orange-50/70 shadow-sm'
+                : 'border-slate-200 bg-slate-50/60 hover:border-orange-300 hover:bg-white'
             }`}
           >
-            <Bird className="h-3.5 w-3.5" />
-            <span>Detailed Results</span>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
+                  viewMode === 'detailed'
+                    ? 'bg-orange-600 text-white shadow-xs'
+                    : 'bg-white text-slate-500 border border-slate-200 group-hover:text-orange-600'
+                }`}
+              >
+                <Bird className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div
+                  className={`text-sm font-bold sm:text-base ${
+                    viewMode === 'detailed' ? 'text-orange-950' : 'text-slate-800'
+                  }`}
+                >
+                  Detailed Results
+                </div>
+                <p className="truncate text-xs text-slate-500">
+                  Trend chart, daily correlation log &amp; exports
+                </p>
+              </div>
+            </div>
+            {viewMode === 'detailed' && (
+              <span className="shrink-0 rounded-full bg-orange-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                Active
+              </span>
+            )}
           </button>
         </div>
       </div>
