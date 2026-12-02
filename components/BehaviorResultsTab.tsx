@@ -653,6 +653,19 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
 
   // Search query for the detailed log table
   const [logSearchQuery, setLogSearchQuery] = useState<string>('');
+  const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [exportMenuOpen]);
 
   // Hover state for the dual-axis chart
   const [hoveredIntervalId, setHoveredIntervalId] = useState<string | null>(null);
@@ -2719,7 +2732,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
       </div>
 
       {/* ──────────────────────── 4. DETAILED TELEMETRY & CORRELATION LOG (IMAGE 4) ──────────────────────── */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm overflow-hidden">
+      <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
         {/* Header Bar */}
         <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100">
           <div>
@@ -2731,60 +2744,108 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             {/* Search Input */}
-            <div className="relative">
+            <div className="relative flex-1 sm:w-56 sm:flex-initial">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 placeholder="Search readings…"
                 value={logSearchQuery}
                 onChange={(e) => setLogSearchQuery(e.target.value)}
-                className="h-8 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-700 outline-none transition focus:border-orange-500"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-700 outline-none transition focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
               />
             </div>
 
-            {/* Export Options: PNG, PDF, Word, CSV */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            {/* Unified Export Dropdown (PNG, PDF, Word, CSV) */}
+            <div ref={exportMenuRef} className="relative shrink-0">
               <button
                 type="button"
-                onClick={handleExportPng}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700"
-                title="Export report table as high-resolution PNG image"
+                aria-haspopup="menu"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold shadow-2xs transition ${
+                  exportMenuOpen
+                    ? 'border-orange-300 bg-orange-50 text-orange-700'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700'
+                }`}
               >
-                <Download className="h-3.5 w-3.5 text-slate-400" />
-                <span>Export PNG</span>
+                <Download className="h-3.5 w-3.5 text-slate-500" />
+                <span>Export</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                    exportMenuOpen ? 'rotate-180 text-orange-600' : ''
+                  }`}
+                />
               </button>
 
-              <button
-                type="button"
-                onClick={handleExportPdf}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700"
-                title="Export report table as PDF document"
-              >
-                <Download className="h-3.5 w-3.5 text-slate-400" />
-                <span>Export PDF</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExportWord}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700"
-                title="Export report table as Microsoft Word (.doc) document"
-              >
-                <Download className="h-3.5 w-3.5 text-slate-400" />
-                <span>Export Word</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700"
-                title="Export report table as CSV spreadsheet"
-              >
-                <Download className="h-3.5 w-3.5 text-slate-400" />
-                <span>Export CSV</span>
-              </button>
+              {exportMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-30 mt-1.5 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      handleExportPng();
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Download className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Export PNG</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">.png</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      handleExportPdf();
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Download className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Export PDF</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">.pdf</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      handleExportWord();
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Download className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Export Word</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">.doc</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      handleExportCsv();
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Download className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Export CSV</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">.csv</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
