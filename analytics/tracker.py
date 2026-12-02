@@ -136,14 +136,20 @@ class ZampenYOLOTracker:
     # Keep per-track class history alive for 600 frames (~20 s at 30 fps).
     CLASS_HISTORY_TTL_FRAMES = 600
     MIN_DETECTION_CONFIDENCE = 0.45  # Chicken/Rooster bird detection confidence gate
-    # Normalized (x_frac, y_frac_of_camera_height) top boundary along the red wooden pen rail.
-    # Excludes the upper wire-mesh strip showing the neighboring pen so external chickens/objects are never detected.
+    # Normalized (x_frac, y_frac_of_camera_height) top boundary along the upper edge of the red wooden pen rail.
+    # Follows the wide-angle lens curve to mask out ONLY the upper neighboring-pen wire mesh while keeping
+    # chickens standing right along the top red rail (e.g. Rooster and top-right White Hen) fully unmasked.
     PEN_TOP_BORDER_NORM: Tuple[Tuple[float, float], ...] = (
-        (0.00, 0.145),
-        (0.25, 0.115),
-        (0.50, 0.115),
-        (0.75, 0.135),
-        (1.00, 0.205),
+        (0.00, 0.095),
+        (0.10, 0.068),
+        (0.20, 0.040),
+        (0.35, 0.025),
+        (0.50, 0.025),
+        (0.65, 0.036),
+        (0.75, 0.068),
+        (0.85, 0.102),
+        (0.93, 0.138),
+        (1.00, 0.165),
     )
 
     @classmethod
