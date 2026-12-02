@@ -217,17 +217,19 @@ class ZampenYOLOTracker:
         if cam_h < h:
             infer_frame[cam_h:h, :] = 0
         return infer_frame, cam_h
-    MIN_EQUIPMENT_CONFIDENCE = 0.25  # Calibrated for poultry_v9 (Feeder mAP50=97.0%, Drinker mAP50=94.4%)
-    MIN_SADDLE_CONFIDENCE = 0.18     # Default saddle gate
-    MIN_HEAD_CONFIDENCE = 0.22       # Low gate for Head class (poultry_v9 R=0.220, supplemented by head_detector.pt)
+    MIN_EQUIPMENT_CONFIDENCE = 0.25  # Calibrated for poultry_v10 (Feeder mAP50=97.0%, Drinker mAP50=94.3%)
+    MIN_SADDLE_CONFIDENCE = 0.20     # Default saddle gate
+    MIN_HEAD_CONFIDENCE = 0.25       # Main-model Head gate (poultry_v10 P=0.488; supplemented by dedicated head_detector.pt)
     SHOW_HEAD_OVERLAY = False        # Hidden from annotated video; Head detection stays active internally for Feeding/Drinking
-    # Per-saddle confidence gates calibrated from poultry_v9 validation precision/recall:
+    # Per-saddle confidence gates calibrated from poultry_v10 validation precision/recall (702 val imgs):
+    #   Blue (P=0.802, R=0.746), Red (P=0.824, R=0.866), White (P=0.827, R=0.859),
+    #   Yellow (P=0.696, R=0.718 -> higher gate to prevent glare/YellowGreen FP), YellowGreen (mAP50=0.891).
     MIN_SADDLE_CONFIDENCE_BY_CLASS = {
-        "Saddle_Color_Blue": 0.20,
+        "Saddle_Color_Blue": 0.18,
         "Saddle_Color_White": 0.20,
-        "Saddle_Color_Yellow": 0.18,
-        "Saddle_Color_Red": 0.22,
-        "Saddle_Color_YellowGreen": 0.25,
+        "Saddle_Color_Yellow": 0.24,
+        "Saddle_Color_Red": 0.20,
+        "Saddle_Color_YellowGreen": 0.24,
     }
     REIDENTIFICATION_MAX_GAP_FRAMES = 90
     REIDENTIFICATION_DISTANCE_RATIO = 0.30

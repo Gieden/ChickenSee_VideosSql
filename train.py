@@ -42,13 +42,11 @@ DEFAULT_CLASS_NAMES = {
 }
 
 CLASS_NAMES = dict(DEFAULT_CLASS_NAMES)
-# Oversample genuinely underrepresented classes in the 3,065-image dataset:
-#   - Head: 705 boxes in 224/3065 imgs (7.3%)
-#   - Saddle_Color_White: 682 boxes in 672 imgs
-#   - Saddle_Color_Red: 880 boxes in 878 imgs
-# (Yellow now has 1,593 boxes and Blue has 1,181 boxes, so they no longer need oversampling.)
+# Oversample genuinely underrepresented saddle classes in the 3,500-image dataset:
+#   - Saddle_Color_White: 1,115 boxes in 1,097 imgs (31.3%)
+#   - Saddle_Color_Red:   1,297 boxes in 1,294 imgs (37.0%)
+# (Head now has 2,208 boxes, Yellow has 2,002, YellowGreen has 1,421, and Blue has 1,353.)
 SADDLE_CLASSES_WITH_LOW_AP = {
-    "Head",
     "Saddle_Color_White",
     "Saddle_Color_Red",
 }
@@ -280,22 +278,28 @@ def main():
             print(f"🗑️  Removed stale cache: {cache_path}")
 
     # ---------------------------------------------------------------------------
-    # Step 3 — Load base model (prefer matching 10-class weights to preserve heads)
+    # Step 3 — Load base model (prefer latest matching 10-class weights: v9 -> custom -> v8)
     # ---------------------------------------------------------------------------
     base_model = None
-    v8_10cls_weight = os.path.join(project_dir, "custom_poultry_v8_10cls.pt")
+    v9_10cls_weight = os.path.join(project_dir, "custom_poultry_v9_10cls.pt")
     custom_weight = os.path.join(project_dir, "custom_poultry.pt")
+    v8_10cls_weight = os.path.join(project_dir, "custom_poultry_v8_10cls.pt")
+    yolo11_weight = os.path.join(project_dir, "yolo11n.pt")
     yolo26_weight = os.path.join(project_dir, "yolo26n.pt")
 
-    if os.path.isfile(v8_10cls_weight) and len(CLASS_NAMES) == 10:
-        base_model = v8_10cls_weight
+    if os.path.isfile(v9_10cls_weight) and len(CLASS_NAMES) == 10:
+        base_model = v9_10cls_weight
     elif os.path.isfile(custom_weight):
         base_model = custom_weight
+    elif os.path.isfile(v8_10cls_weight) and len(CLASS_NAMES) == 10:
+        base_model = v8_10cls_weight
+    elif os.path.isfile(yolo11_weight):
+        base_model = yolo11_weight
     elif os.path.isfile(yolo26_weight):
         base_model = yolo26_weight
     else:
         raise FileNotFoundError(
-            "No model weights found. Place custom_poultry_v8_10cls.pt, custom_poultry.pt, or yolo26n.pt in the project root before training."
+            "No model weights found. Place custom_poultry_v9_10cls.pt, custom_poultry.pt, or yolo11n.pt in the project root before training."
         )
 
     # Determine training hardware accelerator
@@ -307,16 +311,17 @@ def main():
     model = YOLO(base_model)
 
     # ---------------------------------------------------------------------------
-    # Step 4 — Train (tuned for 3,065-image top-down pen dataset on 4 GB GTX 1650)
+    # Step 4 — Train (tuned for 3,500-image top-down pen dataset on 4 GB GTX 1650)
     # ---------------------------------------------------------------------------
-    run_name = "poultry_v9"
+    run_name = "poultry_v10"
     batch_size = 8 if device != "cpu" else 4
-    # If the base weights already match the 10-class schema (e.g. custom_poultry_v8_10cls.pt),
+    # If the base weights already match the 10-class schema (e.g. custom_poultry_v9_10cls.pt),
     # use gentle lr0=0.002 for clean fine-tuning; otherwise use lr0=0.005 for head convergence.
     base_nc = len(getattr(model, "names", {}) or {})
     is_custom_base = os.path.abspath(base_model) in (
-        os.path.abspath(v8_10cls_weight),
+        os.path.abspath(v9_10cls_weight),
         os.path.abspath(custom_weight),
+        os.path.abspath(v8_10cls_weight),
     )
     is_same_schema_finetune = is_custom_base and base_nc == len(CLASS_NAMES)
     lr0 = 0.002 if is_same_schema_finetune else (0.005 if is_custom_base else 0.01)
