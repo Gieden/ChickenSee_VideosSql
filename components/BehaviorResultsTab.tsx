@@ -2121,91 +2121,45 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         })()}
       </div>
 
-      {/* ──────────────────────── VIEW MODE SWITCHER (Overview | Detailed Results) ──────────────────────── */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Behavior Results</h2>
-            <p className="text-xs text-slate-500">
-              Switch between flock overview summaries and detailed individual telemetry logs.
-            </p>
-          </div>
-          <div
-            role="tablist"
-            aria-label="Behavior results view mode"
-            className="inline-flex rounded-xl border border-slate-200 bg-slate-100/90 p-1 text-xs font-semibold"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'overview'}
-              onClick={() => setViewMode('overview')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 transition ${
-                viewMode === 'overview'
-                  ? 'bg-white text-orange-700 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Activity className="h-3.5 w-3.5" />
-              <span>Overview</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'detailed'}
-              onClick={() => setViewMode('detailed')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 transition ${
-                viewMode === 'detailed'
-                  ? 'bg-white text-orange-700 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Bird className="h-3.5 w-3.5" />
-              <span>Detailed Results</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Database Sync Banner (Overview Tab) */}
-        {viewMode === 'overview' && (
-          <div
-            className={`rounded-2xl border p-3.5 text-xs shadow-xs ${isLoading
-              ? 'border-amber-200/90 bg-amber-50/70 text-amber-950'
-              : 'border-emerald-200/90 bg-emerald-50/70 text-emerald-950'
-              }`}
-          >
-            <div className="flex items-center gap-2.5">
-              {isLoading ? (
-                <RotateCcw className="h-4 w-4 shrink-0 animate-spin text-amber-600" />
-              ) : (
-                <Radio className="h-4 w-4 shrink-0 text-emerald-600" />
-              )}
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-bold">
-                    {isLoading ? 'Fetching behavior and telemetry results…' : 'Recorded behavior and telemetry results'}
-                  </p>
-                  {isLoading ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                      Fetching data…
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                      <Check className="h-3 w-3 text-emerald-600" />
-                      Current database data
-                    </span>
-                  )}
-                </div>
-                {isLoading && (
-                  <p className="mt-1 text-[11px] text-slate-600">
-                    Please wait a few seconds while the system loads recorded behavior intervals and sensor telemetry.
-                  </p>
+      {/* Database Sync Banner (Overview Tab) */}
+      {viewMode === 'overview' && (
+        <div
+          className={`rounded-2xl border p-3.5 text-xs shadow-xs ${isLoading
+            ? 'border-amber-200/90 bg-amber-50/70 text-amber-950'
+            : 'border-emerald-200/90 bg-emerald-50/70 text-emerald-950'
+            }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {isLoading ? (
+              <RotateCcw className="h-4 w-4 shrink-0 animate-spin text-amber-600" />
+            ) : (
+              <Radio className="h-4 w-4 shrink-0 text-emerald-600" />
+            )}
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="font-bold">
+                  {isLoading ? 'Fetching behavior and telemetry results…' : 'Recorded behavior and telemetry results'}
+                </p>
+                {isLoading ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    Fetching data…
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                    <Check className="h-3 w-3 text-emerald-600" />
+                    Current database data
+                  </span>
                 )}
               </div>
+              {isLoading && (
+                <p className="mt-1 text-[11px] text-slate-600">
+                  Please wait a few seconds while the system loads recorded behavior intervals and sensor telemetry.
+                </p>
+              )}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* ──────────────────────── 2. DUAL-AXIS CHART & EVIDENCE (DETAILED RESULTS TAB) ──────────────────────── */}
       {viewMode === 'detailed' && (
