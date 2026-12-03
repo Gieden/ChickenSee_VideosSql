@@ -16,6 +16,10 @@ import {
 } from '@/lib/data-archive';
 import { downloadStorageFile, listStorageFiles, listSyncedDatabases } from '@/lib/supabase-storage';
 import {
+  extractOfficialSessionFolder,
+  extractPairedSensorFolders,
+} from '@/lib/recording-template';
+import {
   buildStrictIdentityTransferMap,
   resolveStrictBirdDef,
   SHORT_ID_TO_CANONICAL_LABEL,
@@ -279,6 +283,17 @@ export async function GET(req: NextRequest) {
     const archivedSet = getArchivedDatesSet();
     const archivedCutoffs = getArchivedDateCutoffs();
 
+    // Load paired sensors.sqlite folders once so both interval building and video coverage
+    // enforce that every included recording has a paired sensors.sqlite (or verified sensor readings).
+    let syncedDbsCache: Awaited<ReturnType<typeof listSyncedDatabases>> = [];
+    try {
+      syncedDbsCache = await listSyncedDatabases({ includeArchived: false });
+    } catch (err) {
+      console.warn('Could not list paired sensor session folders:', err);
+    }
+    const pairedSensorFolders = extractPairedSensorFolders(syncedDbsCache);
+    const hasPairedSensorListing = pairedSensorFolders.size > 0;
+
     const now = Date.now();
     let intervals: IntervalTelemetry[] = [];
 
@@ -327,9 +342,16 @@ export async function GET(req: NextRequest) {
         const date = normalizeIsoDate(rawDate);
         const hour = Number.parseInt(hourSlot, 10);
         if (!date || !Number.isInteger(hour) || hour < 0 || hour >= 24) continue;
+        const vidStr = String(rawVideoFilename || '').trim();
+        const sessionFolder = extractOfficialSessionFolder(vidStr);
+        if (!sessionFolder) continue;
+        const hasPairedSensor =
+          Number(sensorDataAvailable) > 0 ||
+          pairedSensorFolders.has(sessionFolder.toLowerCase());
+        if (!hasPairedSensor) continue;
         const chunkMs = parseTimestampMs(String(rawCompletedAt || rawChunkCreatedAt || ''));
         if (isItemArchivedByDate(date, chunkMs, archivedCutoffs)) continue;
-        if (rawVideoFilename) dbVideoNames.add(String(rawVideoFilename));
+        if (vidStr) dbVideoNames.add(vidStr);
 
         const startHour = hour < 6 ? 0 : hour < 12 ? 6 : hour < 18 ? 12 : 18;
         const slot = `${String(startHour).padStart(2, '0')}:00`;
@@ -450,6 +472,11 @@ export async function GET(req: NextRequest) {
       // Download active cloud/local behavior summaries in parallel batches of 8 for fast Vercel response
       const activeLiveEntries = Array.from(liveLogs.entries()).filter(([vid, meta]) => {
         if (dbVideoNames.has(vid)) return false;
+        const sessionFolder = extractOfficialSessionFolder(vid);
+        if (!sessionFolder) return false;
+        if (hasPairedSensorListing && !pairedSensorFolders.has(sessionFolder.toLowerCase())) {
+          return false;
+        }
         const preRec = parseRecFolderDateTime(vid);
         if (preRec?.date && isItemArchivedByDate(preRec.date, meta.updatedMs, archivedCutoffs)) {
           return false;
@@ -483,6 +510,12 @@ export async function GET(req: NextRequest) {
       for (const { vid, meta, rawText } of downloadedLiveTexts) {
         try {
           const fl = JSON.parse(rawText);
+          const sessionFolder = extractOfficialSessionFolder(String(fl.video || vid));
+          if (!sessionFolder) continue;
+          const hasEnvReadings =
+            Array.isArray(fl.environment_readings) && fl.environment_readings.length > 0;
+          const hasPairedSqlite = pairedSensorFolders.has(sessionFolder.toLowerCase());
+          if (!hasPairedSqlite && !hasEnvReadings) continue;
           const parsedRec = parseRecFolderDateTime(String(fl.video || vid));
           const rawStart = String(fl.start_time || meta.uploadedAt || '');
           const isoDate = parsedRec?.date || normalizeIsoDate(rawStart.slice(0, 10));
@@ -705,54 +738,37 @@ export async function GET(req: NextRequest) {
       }
     };
 
-    try {
-      const syncedDbs = await listSyncedDatabases({ includeArchived: false });
-      for (const dbMeta of syncedDbs) {
-        const candidates = [dbMeta.sessionFolder, dbMeta.pathname, dbMeta.storagePath, dbMeta.localPath];
-        for (const cand of candidates) {
-          if (!cand) continue;
-          const parsed = parseRecFolderDateTime(cand);
-          if (parsed) {
-            addSessionTime(sessionTimesMap, parsed.date, parsed.hour, parsed.minute, parsed.folderName);
-            break;
-          }
+    for (const dbMeta of syncedDbsCache) {
+      const candidates = [dbMeta.sessionFolder, dbMeta.pathname, dbMeta.storagePath, dbMeta.localPath];
+      for (const cand of candidates) {
+        if (!cand) continue;
+        const parsed = parseRecFolderDateTime(cand);
+        if (parsed) {
+          addSessionTime(sessionTimesMap, parsed.date, parsed.hour, parsed.minute, parsed.folderName);
+          break;
         }
       }
-    } catch (err) {
-      console.warn('Could not list paired sensor session folders for behavior chart times:', err);
     }
 
     try {
       const analyticsForTimes = await loadAnalyticsDbData();
       for (const row of analyticsForTimes.metrics) {
-        const rawDate = String(row[1] || '');
-        const hourSlot = String(row[2] || '');
+        const sensorDataAvail = Number(row[7]) || 0;
         const videoPath = String(row[8] || '');
         const videoFilename = String(row[9] || '');
         const completedAt = row[10] ? String(row[10]) : row[11] ? String(row[11]) : null;
         const chunkMs = parseTimestampMs(completedAt || '');
-        const parsedFolder = parseRecFolderDateTime(videoPath) || parseRecFolderDateTime(videoFilename);
         const displayVid = videoFilename || (videoPath ? path.basename(videoPath) : '');
+        const sessionFolder = extractOfficialSessionFolder(displayVid);
+        if (!sessionFolder) continue;
+        if (sensorDataAvail <= 0 && !pairedSensorFolders.has(sessionFolder.toLowerCase())) continue;
+        const parsedFolder = parseRecFolderDateTime(videoPath) || parseRecFolderDateTime(videoFilename);
         if (parsedFolder) {
           if (isItemArchivedByDate(parsedFolder.date, chunkMs, archivedCutoffs)) continue;
           addSessionTime(sessionTimesMap, parsedFolder.date, parsedFolder.hour, parsedFolder.minute, parsedFolder.folderName);
           recordDetectedHour(parsedFolder.date, parsedFolder.hour);
           if (displayVid) {
             recordDayVideo(parsedFolder.date, displayVid, parsedFolder.hour, parsedFolder.minute, 'Local DB', completedAt);
-          }
-        } else {
-          const normDate = normalizeIsoDate(rawDate);
-          const h = Number.parseInt(hourSlot, 10);
-          if (normDate && !isItemArchivedByDate(normDate, chunkMs, archivedCutoffs)) {
-            if (Number.isInteger(h) && h >= 0 && h < 24) {
-              recordDetectedHour(normDate, h);
-              if (!sessionTimesMap.has(normDate)) {
-                addSessionTime(sessionTimesMap, normDate, h, 0);
-              }
-            }
-            if (displayVid) {
-              recordDayVideo(normDate, displayVid, Number.isInteger(h) ? h : null, 0, 'Local DB', completedAt);
-            }
           }
         }
       }
@@ -777,6 +793,9 @@ export async function GET(req: NextRequest) {
           .replace(/^behavior_summary_/, '')
           .replace(/^frame_log_/, '')
           .replace(/\.json$/i, '');
+        const sessionFolder = extractOfficialSessionFolder(vidName);
+        if (!sessionFolder) continue;
+        if (hasPairedSensorListing && !pairedSensorFolders.has(sessionFolder.toLowerCase())) continue;
         const upIso = cf.uploadedAt || null;
         const upMs = upIso ? Date.parse(upIso) || 0 : 0;
         const parsed = parseRecFolderDateTime(base);
@@ -785,20 +804,6 @@ export async function GET(req: NextRequest) {
           addSessionTime(sessionTimesMap, parsed.date, parsed.hour, parsed.minute, parsed.folderName);
           recordDetectedHour(parsed.date, parsed.hour);
           recordDayVideo(parsed.date, vidName || base, parsed.hour, parsed.minute, 'Cloud Sync', upIso);
-        } else if (upIso && vidName) {
-          const fallbackDate = normalizeIsoDate(upIso.slice(0, 10));
-          const hr = Number.parseInt(upIso.slice(11, 13), 10);
-          const mn = Number.parseInt(upIso.slice(14, 16), 10);
-          if (fallbackDate && !isItemArchivedByDate(fallbackDate, upMs, archivedCutoffs)) {
-            recordDayVideo(
-              fallbackDate,
-              vidName,
-              Number.isInteger(hr) ? hr : null,
-              Number.isInteger(mn) ? mn : 0,
-              'Cloud Sync',
-              upIso,
-            );
-          }
         }
       }
     } catch {

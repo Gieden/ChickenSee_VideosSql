@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { AUTH_COOKIE_NAME, getSession } from '@/lib/auth';
-import { downloadStorageFile, listStorageFiles } from '@/lib/supabase-storage';
+import { downloadStorageFile, listStorageFiles, listSyncedDatabases } from '@/lib/supabase-storage';
+import {
+  extractOfficialSessionFolder,
+  extractPairedSensorFolders,
+} from '@/lib/recording-template';
 import { mapBirdToDef } from '@/lib/research-datasets';
 import {
   buildStrictIdentityTransferMap,
@@ -127,7 +131,23 @@ export async function GET(req: NextRequest) {
   const requestedDay = (searchParams.get('day') || '').trim();
   const forceLive = searchParams.get('live') === '1';
 
-  // Discover ALL uploaded frame_log JSONs (newest-first) so any newly processed fragment appears in the dropdown immediately
+  // Discover ONLY official rec_*_video.mp4 frame_log JSONs that have a paired sensors.sqlite
+  let pairedSensorFolders = new Set<string>();
+  try {
+    const syncedDbs = await listSyncedDatabases({ includeArchived: false });
+    pairedSensorFolders = extractPairedSensorFolders(syncedDbs);
+  } catch (err) {
+    console.warn('[testing-audit] Could not list paired sensor databases:', err);
+  }
+  const hasPairedSensorListing = pairedSensorFolders.size > 0;
+
+  const isEligibleAuditVideo = (vidName: string): boolean => {
+    const folder = extractOfficialSessionFolder(vidName);
+    if (!folder) return false;
+    if (hasPairedSensorListing && !pairedSensorFolders.has(folder.toLowerCase())) return false;
+    return true;
+  };
+
   const allSources = new Map<string, { localPath?: string; cloudKey?: string; updatedMs: number }>();
 
   const localDir = path.join(process.cwd(), 'local-storage', 'results', 'frame_logs');
@@ -136,7 +156,7 @@ export async function GET(req: NextRequest) {
       for (const fname of fs.readdirSync(localDir)) {
         if (!fname.endsWith('.json')) continue;
         const vidName = fname.replace(/^frame_log_/, '').replace(/\.json$/i, '');
-        if (!vidName) continue;
+        if (!vidName || !isEligibleAuditVideo(vidName)) continue;
         const fullPath = path.join(localDir, fname);
         const mtimeMs = fs.statSync(fullPath).mtimeMs || 0;
         allSources.set(vidName, { localPath: fullPath, updatedMs: mtimeMs });
@@ -154,7 +174,7 @@ export async function GET(req: NextRequest) {
       const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
       if (!base.startsWith('frame_log_') || !base.endsWith('.json')) continue;
       const vidName = base.slice('frame_log_'.length, -'.json'.length);
-      if (!vidName) continue;
+      if (!vidName || !isEligibleAuditVideo(vidName)) continue;
       const upMs = cf.uploadedAt ? Date.parse(cf.uploadedAt) || 0 : 0;
       const prev = allSources.get(vidName);
       allSources.set(vidName, {
@@ -167,7 +187,7 @@ export async function GET(req: NextRequest) {
       const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
       if (!base.endsWith('.mp4.json') || base.endsWith('_results.json')) continue;
       const vidName = base.slice(0, -'.json'.length);
-      if (!vidName) continue;
+      if (!vidName || !isEligibleAuditVideo(vidName)) continue;
       const upMs = cf.uploadedAt ? Date.parse(cf.uploadedAt) || 0 : 0;
       const prev = allSources.get(vidName);
       if (!prev?.cloudKey) {
@@ -191,7 +211,7 @@ export async function GET(req: NextRequest) {
       staticPayloadCache = JSON.parse(fs.readFileSync(staticAuditPath, 'utf-8'));
       if (Array.isArray(staticPayloadCache?.blocks)) {
         for (const blk of staticPayloadCache.blocks) {
-          if (blk?.video && !allSources.has(blk.video)) {
+          if (blk?.video && extractOfficialSessionFolder(blk.video) && !allSources.has(blk.video)) {
             allSources.set(blk.video, {
               cloudKey: `results/frame_log_${blk.video}.json`,
               updatedMs: 1,

@@ -3,7 +3,11 @@ import fs from 'fs';
 import path from 'path';
 import initSqlJs from 'sql.js';
 import { AUTH_COOKIE_NAME, getSession } from '@/lib/auth';
-import { downloadStorageFile, listStorageFiles } from '@/lib/supabase-storage';
+import { downloadStorageFile, listStorageFiles, listSyncedDatabases } from '@/lib/supabase-storage';
+import {
+  extractOfficialSessionFolder,
+  extractPairedSensorFolders,
+} from '@/lib/recording-template';
 import {
   getArchivedDateCutoffs,
   isItemArchivedByDate,
@@ -80,6 +84,15 @@ export async function GET(req: NextRequest) {
   await syncManifestFromCloud();
   const archivedCutoffs = getArchivedDateCutoffs();
 
+  let pairedSensorFolders = new Set<string>();
+  try {
+    const syncedDbs = await listSyncedDatabases({ includeArchived: false });
+    pairedSensorFolders = extractPairedSensorFolders(syncedDbs);
+  } catch (err) {
+    console.warn('[research-datasets] Could not list paired sensor databases:', err);
+  }
+  const hasPairedSensorListing = pairedSensorFolders.size > 0;
+
   const observationWindows: ObservationWindowRow[] = [];
   const behaviorEvents: BehaviorEventRow[] = [];
   const detectionTracking: DetectionTrackingRow[] = [];
@@ -99,11 +112,15 @@ export async function GET(req: NextRequest) {
     }
   };
 
-  // 1. PRIMARY SOURCE: Genuine research data from ChickenSee-Raw-Data.xlsx
+  // 1. PRIMARY SOURCE: Legacy research_raw_data.json (excluded unless it matches the official rec_*_video.mp4 template)
   const rawDataPath = path.join(process.cwd(), 'data', 'research_raw_data.json');
   const excelVideoName = 'rec_2026-11-13_07-00-00_060564__video';
 
-  if (fs.existsSync(rawDataPath) && !isItemArchivedByDate('2026-11-13', null, archivedCutoffs)) {
+  if (
+    extractOfficialSessionFolder(excelVideoName) &&
+    fs.existsSync(rawDataPath) &&
+    !isItemArchivedByDate('2026-11-13', null, archivedCutoffs)
+  ) {
     try {
       const rawPayload = JSON.parse(fs.readFileSync(rawDataPath, 'utf-8'));
       videosList.add(excelVideoName);
@@ -300,10 +317,15 @@ export async function GET(req: NextRequest) {
     console.warn('Could not list cloud frame logs from Supabase Storage:', err);
   }
 
-  // Add live frame-log videos newest-first (keeping videos processed AFTER any archive wipe!)
-  const sortedLiveEntries = Array.from(liveFrameLogVideos.entries()).sort(
-    (a, b) => b[1].updatedMs - a[1].updatedMs,
-  );
+  // Add live frame-log videos newest-first (keeping ONLY official rec_*_video.mp4 templates with paired sensors.sqlite)
+  const sortedLiveEntries = Array.from(liveFrameLogVideos.entries())
+    .filter(([vidName]) => {
+      const folder = extractOfficialSessionFolder(vidName);
+      if (!folder) return false;
+      if (hasPairedSensorListing && !pairedSensorFolders.has(folder.toLowerCase())) return false;
+      return true;
+    })
+    .sort((a, b) => b[1].updatedMs - a[1].updatedMs);
   for (const [vidName, meta] of sortedLiveEntries) {
     const recMatch = vidName.match(/(\d{4}-\d{2}-\d{2})/);
     const approxDate = recMatch
@@ -549,10 +571,14 @@ export async function GET(req: NextRequest) {
 
       try {
         const jobsRes = db.exec(`
-          SELECT id, video_filename, date_slot, hour_slot, start_time, end_time, total_frames, completed_at
-          FROM processing_jobs
-          WHERE status = 'COMPLETED'
-          ORDER BY completed_at DESC, id DESC
+          SELECT j.id, j.video_filename, j.date_slot, j.hour_slot, j.start_time, j.end_time, j.total_frames, j.completed_at
+          FROM processing_jobs j
+          WHERE j.status = 'COMPLETED'
+            AND EXISTS (
+              SELECT 1 FROM half_hour_metrics m
+              WHERE m.job_id = j.id AND m.sensor_data_available = 1
+            )
+          ORDER BY j.completed_at DESC, j.id DESC
           LIMIT 50
         `);
 
@@ -567,7 +593,11 @@ export async function GET(req: NextRequest) {
             totalFrames: Number(row[6]) || 3843,
             completedMs: parseTimestampMs(row[7] ? String(row[7]) : null),
           }))
-          .filter((job) => !isItemArchivedByDate(job.dateSlot.slice(0, 10), job.completedMs, archivedCutoffs));
+          .filter((job) => {
+            const folder = extractOfficialSessionFolder(job.video);
+            if (!folder) return false;
+            return !isItemArchivedByDate(job.dateSlot.slice(0, 10), job.completedMs, archivedCutoffs);
+          });
 
         for (const job of jobs) {
           videosList.add(job.video);
