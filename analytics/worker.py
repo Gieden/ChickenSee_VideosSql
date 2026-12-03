@@ -33,7 +33,7 @@ from local_store import (
     write_live_detection_frame,
     write_results_json,
 )
-from .sensor_utils import read_sensor_db_status
+from .sensor_utils import is_official_video_with_sensors, read_sensor_db_status
 
 
 class AnalysisCancelled(Exception):
@@ -260,6 +260,8 @@ class ZampenAnalyticsWorker:
             if not qpath.is_file():
                 DB.mark_missing_queued_job(queued_job.id)
                 continue
+            if not is_official_video_with_sensors(qpath):
+                continue
             try:
                 file_mtime = qpath.stat().st_mtime
                 if (time.time() - file_mtime) < self.cfg.stability_threshold_s:
@@ -293,6 +295,8 @@ class ZampenAnalyticsWorker:
                 continue
             p_norm = str(p.resolve()).replace("\\", "/").lower()
             if "/local-storage/" in p_norm or "/chickensee_local_storage/" in p_norm or "/archive/" in p_norm:
+                continue
+            if not is_official_video_with_sensors(p):
                 continue
 
             # Skip if already processed in DB

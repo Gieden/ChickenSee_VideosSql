@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 
 from .config import CONFIG
 from .database import DB, ProcessingJob, HalfHourMetrics, JobStatus
+from .sensor_utils import is_official_video_with_sensors
 
 app = FastAPI(
     title="ZAMPEN Native Layer Chicken Behavior & Sensor Analytics API",
@@ -216,6 +217,8 @@ def get_detection_queue(limit: int = Query(default=500, le=500)):
             )
             for path in paths:
                 if "_detected" in path.stem.lower():
+                    continue
+                if not is_official_video_with_sensors(path):
                     continue
                 try:
                     resolved = path.resolve()

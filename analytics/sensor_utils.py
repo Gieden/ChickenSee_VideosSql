@@ -5,10 +5,42 @@ Utilities to inspect, query, and format paired sensor SQLite databases
 """
 
 import os
+import re
 import sqlite3
 import datetime
 from pathlib import Path
 from typing import Optional, Dict, Any, List
+
+
+OFFICIAL_SESSION_FOLDER_RE = re.compile(
+    r"^rec_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d+$", re.IGNORECASE
+)
+OFFICIAL_VIDEO_FILENAME_RE = re.compile(
+    r"^rec_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d+_video\.mp4$", re.IGNORECASE
+)
+
+
+def is_official_video_with_sensors(video_path: Any) -> bool:
+    """
+    Returns True ONLY when:
+      1. The video matches the official recording template:
+         - `<dir>/rec_YYYY-MM-DD_HH-MM-SS_<digits>/video.mp4`, OR
+         - `<dir>/rec_YYYY-MM-DD_HH-MM-SS_<digits>_video.mp4`
+      2. A paired `sensors.sqlite` file exists in the same folder as the video.
+    """
+    try:
+        p = Path(video_path)
+    except Exception:
+        return False
+    name = p.name
+    parent_name = p.parent.name
+    matches_template = bool(
+        (name.casefold() == "video.mp4" and OFFICIAL_SESSION_FOLDER_RE.match(parent_name))
+        or OFFICIAL_VIDEO_FILENAME_RE.match(name)
+    )
+    if not matches_template:
+        return False
+    return (p.parent / "sensors.sqlite").is_file()
 
 
 def calculate_thi(temp_c: Optional[float], humidity_pct: Optional[float]) -> Optional[float]:
