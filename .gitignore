@@ -14,7 +14,8 @@ dist/
 
 # Local Environment Variables
 .env
-.env.local
+# Temporarily tracked for multi-device sync (re-ignore after pulling)
+# .env.local
 .env.development.local
 .env.test.local
 .env.production.local
@@ -76,5 +77,6 @@ __pycache__/
 Thumbs.db
 .env*
 !.env.example
+!.env.local
 !agent/.env.example
 analytics/.worker.lock
