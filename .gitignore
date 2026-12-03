@@ -67,6 +67,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.pt
+# Track active production detection weights so other devices get them via git pull
+!custom_poultry.pt
+!head_detector.pt
 
 # System files
 .DS_Store
