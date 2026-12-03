@@ -14,8 +14,7 @@ dist/
 
 # Local Environment Variables
 .env
-# Temporarily tracked for multi-device sync (re-ignore after pulling)
-# .env.local
+.env.local
 .env.development.local
 .env.test.local
 .env.production.local
@@ -68,15 +67,11 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.pt
-# Track active production detection weights so other devices get them via git pull
-!custom_poultry.pt
-!head_detector.pt
 
 # System files
 .DS_Store
 Thumbs.db
 .env*
 !.env.example
-!.env.local
 !agent/.env.example
 analytics/.worker.lock
