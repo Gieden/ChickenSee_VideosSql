@@ -2463,6 +2463,19 @@ class ChickenSeeDesktop:
                 payload.get("message", "Queue paused." if target_pause else "Queue resumed."),
             ))
         except urllib.error.HTTPError as error:
+            if error.code == 404:
+                try:
+                    from local_store import set_queue_paused
+                    set_queue_paused(target_pause)
+                    self.events.put((
+                        "pause_done",
+                        True,
+                        target_pause,
+                        "Queue pause flag updated locally. Restart services (Stop -> Start on Dashboard) if the running worker was started before this update.",
+                    ))
+                    return
+                except Exception:
+                    pass
             try:
                 detail = json.loads(error.read().decode("utf-8")).get("detail", str(error))
             except (json.JSONDecodeError, OSError):
@@ -2852,7 +2865,14 @@ class ChickenSeeDesktop:
             )
             return
 
-        self.queue_paused = bool(queue_data.get("paused", False))
+        if "paused" in queue_data:
+            self.queue_paused = bool(queue_data.get("paused", False))
+        else:
+            try:
+                from local_store import is_queue_paused
+                self.queue_paused = is_queue_paused()
+            except Exception:
+                self.queue_paused = False
         if hasattr(self, "pause_queue_button"):
             self.pause_queue_button.configure(
                 state="disabled" if self.pause_in_progress else "normal",
