@@ -141,35 +141,35 @@ export async function GET(req: NextRequest) {
   }
   const hasPairedSensorListing = pairedSensorFolders.size > 0;
 
+  const summaryVideos = new Set<string>();
   const isEligibleAuditVideo = (vidName: string): boolean => {
     const folder = extractOfficialSessionFolder(vidName);
     if (!folder) return false;
-    if (hasPairedSensorListing && !pairedSensorFolders.has(folder.toLowerCase())) return false;
+    if (
+      hasPairedSensorListing &&
+      !pairedSensorFolders.has(folder.toLowerCase()) &&
+      !summaryVideos.has(vidName.toLowerCase())
+    ) {
+      return false;
+    }
     return true;
   };
 
   const allSources = new Map<string, { localPath?: string; cloudKey?: string; updatedMs: number }>();
 
-  const localDir = path.join(process.cwd(), 'local-storage', 'results', 'frame_logs');
-  if (fs.existsSync(localDir)) {
-    try {
-      for (const fname of fs.readdirSync(localDir)) {
-        if (!fname.endsWith('.json')) continue;
-        const vidName = fname.replace(/^frame_log_/, '').replace(/\.json$/i, '');
-        if (!vidName || !isEligibleAuditVideo(vidName)) continue;
-        const fullPath = path.join(localDir, fname);
-        const mtimeMs = fs.statSync(fullPath).mtimeMs || 0;
-        allSources.set(vidName, { localPath: fullPath, updatedMs: mtimeMs });
-      }
-    } catch {}
-  }
-
   let cloudListError: string | null = null;
   try {
-    const [prefixedFiles, directRecFiles] = await Promise.all([
+    const [prefixedFiles, directRecFiles, summaryFiles] = await Promise.all([
       listStorageFiles('results', 'frame_log_'),
       listStorageFiles('results', 'rec_'),
+      listStorageFiles('results', 'behavior_summary_'),
     ]);
+    for (const cf of summaryFiles) {
+      const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+      if (!base.startsWith('behavior_summary_') || !base.endsWith('.json')) continue;
+      const vidName = base.slice('behavior_summary_'.length, -'.json'.length);
+      if (vidName) summaryVideos.add(vidName.toLowerCase());
+    }
     for (const cf of prefixedFiles) {
       const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
       if (!base.startsWith('frame_log_') || !base.endsWith('.json')) continue;
@@ -201,6 +201,21 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     cloudListError = err instanceof Error ? err.message : String(err);
     console.warn('[testing-audit] listStorageFiles("results") failed:', cloudListError);
+  }
+
+  const localDir = path.join(process.cwd(), 'local-storage', 'results', 'frame_logs');
+  if (fs.existsSync(localDir)) {
+    try {
+      for (const fname of fs.readdirSync(localDir)) {
+        if (!fname.endsWith('.json')) continue;
+        const vidName = fname.replace(/^frame_log_/, '').replace(/\.json$/i, '');
+        if (!vidName || !isEligibleAuditVideo(vidName)) continue;
+        const fullPath = path.join(localDir, fname);
+        const mtimeMs = fs.statSync(fullPath).mtimeMs || 0;
+        const prev = allSources.get(vidName);
+        allSources.set(vidName, { ...prev, localPath: fullPath, updatedMs: Math.max(prev?.updatedMs || 0, mtimeMs) });
+      }
+    } catch {}
   }
 
   // Also ensure any videos from the precomputed 11-video audit are always selectable in the dropdown

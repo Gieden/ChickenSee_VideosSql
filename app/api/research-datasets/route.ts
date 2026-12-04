@@ -280,11 +280,19 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const summaryVideos = new Set<string>();
   try {
-    const [cloudResultFiles, directRecFiles] = await Promise.all([
+    const [cloudResultFiles, directRecFiles, summaryFiles] = await Promise.all([
       listStorageFiles('results', 'frame_log_'),
       listStorageFiles('results', 'rec_'),
+      listStorageFiles('results', 'behavior_summary_'),
     ]);
+    for (const cf of summaryFiles) {
+      const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+      if (!base.startsWith('behavior_summary_') || !base.endsWith('.json')) continue;
+      const vidName = base.slice('behavior_summary_'.length, -'.json'.length);
+      if (vidName) summaryVideos.add(vidName.toLowerCase());
+    }
     for (const cf of cloudResultFiles) {
       const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
       if (!base.startsWith('frame_log_') || !base.endsWith('.json')) continue;
@@ -317,12 +325,18 @@ export async function GET(req: NextRequest) {
     console.warn('Could not list cloud frame logs from Supabase Storage:', err);
   }
 
-  // Add live frame-log videos newest-first (keeping ONLY official rec_*_video.mp4 templates with paired sensors.sqlite)
+  // Add live frame-log videos newest-first (keeping ONLY official rec_*_video.mp4 templates with paired sensors or summary)
   const sortedLiveEntries = Array.from(liveFrameLogVideos.entries())
     .filter(([vidName]) => {
       const folder = extractOfficialSessionFolder(vidName);
       if (!folder) return false;
-      if (hasPairedSensorListing && !pairedSensorFolders.has(folder.toLowerCase())) return false;
+      if (
+        hasPairedSensorListing &&
+        !pairedSensorFolders.has(folder.toLowerCase()) &&
+        !summaryVideos.has(vidName.toLowerCase())
+      ) {
+        return false;
+      }
       return true;
     })
     .sort((a, b) => b[1].updatedMs - a[1].updatedMs);

@@ -474,9 +474,6 @@ export async function GET(req: NextRequest) {
         if (dbVideoNames.has(vid)) return false;
         const sessionFolder = extractOfficialSessionFolder(vid);
         if (!sessionFolder) return false;
-        if (hasPairedSensorListing && !pairedSensorFolders.has(sessionFolder.toLowerCase())) {
-          return false;
-        }
         const preRec = parseRecFolderDateTime(vid);
         if (preRec?.date && isItemArchivedByDate(preRec.date, meta.updatedMs, archivedCutoffs)) {
           return false;
@@ -787,6 +784,14 @@ export async function GET(req: NextRequest) {
         const b = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
         return b.endsWith('.mp4.json') && !b.endsWith('_results.json');
       });
+      const summaryVidSet = new Set(
+        sumFiles.map((cf) =>
+          ((cf.pathname || cf.storagePath || '').split('/').pop() || '')
+            .replace(/^behavior_summary_/, '')
+            .replace(/\.json$/i, '')
+            .toLowerCase(),
+        ),
+      );
       for (const cf of [...sumFiles, ...flFiles, ...validDirectRecs]) {
         const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
         const vidName = base
@@ -795,7 +800,11 @@ export async function GET(req: NextRequest) {
           .replace(/\.json$/i, '');
         const sessionFolder = extractOfficialSessionFolder(vidName);
         if (!sessionFolder) continue;
-        if (hasPairedSensorListing && !pairedSensorFolders.has(sessionFolder.toLowerCase())) continue;
+        const hasPairedOrSummary =
+          !hasPairedSensorListing ||
+          pairedSensorFolders.has(sessionFolder.toLowerCase()) ||
+          summaryVidSet.has(vidName.toLowerCase());
+        if (!hasPairedOrSummary) continue;
         const upIso = cf.uploadedAt || null;
         const upMs = upIso ? Date.parse(upIso) || 0 : 0;
         const parsed = parseRecFolderDateTime(base);
