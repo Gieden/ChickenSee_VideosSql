@@ -156,6 +156,160 @@ function getSoundBadge(db: number | null) {
   return { label: 'Agitated', bg: 'bg-red-50 text-red-700 border-red-200' };
 }
 
+interface ChartGeometry {
+  W: number;
+  H: number;
+  PX: number;
+  PY: number;
+  iW: number;
+  iH: number;
+  gx: (idx: number) => number;
+  tPoly: string;
+  tArea: string;
+  hPoly: string;
+  nh3Poly: string;
+  nh3Area: string;
+  sndPoly: string;
+  sndArea: string;
+  points: SensorChartPoint[];
+}
+
+const TelemetryTimelineChart = React.memo(function TelemetryTimelineChart({
+  chartData,
+  metric,
+  pointCount,
+}: {
+  chartData: ChartGeometry;
+  metric: 'temp_hum' | 'ammonia' | 'sound' | 'all';
+  pointCount: number;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  const handleMouseMove = useCallback(
+    (e: React.MouseEvent<SVGSVGElement>) => {
+      const n = chartData.points.length;
+      if (n === 0) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const svgX = ((e.clientX - rect.left) / rect.width) * chartData.W;
+      const clamped = Math.max(chartData.PX, Math.min(chartData.PX + chartData.iW, svgX));
+      const ratio = chartData.iW > 0 ? (clamped - chartData.PX) / chartData.iW : 0;
+      const nextIdx = n > 1 ? Math.round(ratio * (n - 1)) : 0;
+      setHoverIdx((prev) => (prev === nextIdx ? prev : nextIdx));
+    },
+    [chartData],
+  );
+
+  const hoverPt = hoverIdx !== null ? chartData.points[hoverIdx] : null;
+  const hoverX = hoverIdx !== null ? chartData.gx(hoverIdx) : 0;
+  const tooltipX = hoverX > chartData.W / 2 ? hoverX - 150 : hoverX + 15;
+
+  return (
+    <div className="relative rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
+      <svg
+        viewBox={`0 0 ${chartData.W} ${chartData.H}`}
+        className="w-full h-auto max-h-60 overflow-visible cursor-crosshair select-none"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={() => setHoverIdx(null)}
+      >
+        <defs>
+          <linearGradient id="modalTempGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f97316" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="#f97316" stopOpacity="0.0" />
+          </linearGradient>
+          <linearGradient id="modalNh3Grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+          </linearGradient>
+          <linearGradient id="modalSndGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.0" />
+          </linearGradient>
+        </defs>
+
+        {[chartData.PY, chartData.PY + chartData.iH / 2, chartData.PY + chartData.iH].map((y, i) => (
+          <line
+            key={i}
+            x1={chartData.PX}
+            y1={y}
+            x2={chartData.W - chartData.PX}
+            y2={y}
+            stroke={i === 2 ? '#cbd5e1' : '#f1f5f9'}
+            strokeDasharray={i === 2 ? undefined : '4 4'}
+          />
+        ))}
+
+        {metric === 'temp_hum' && (
+          <>
+            <path d={chartData.tArea} fill="url(#modalTempGrad)" />
+            <polyline fill="none" stroke="#f97316" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={chartData.tPoly} />
+            <polyline fill="none" stroke="#0284c7" strokeWidth="2" strokeDasharray="3 3" strokeLinecap="round" strokeLinejoin="round" points={chartData.hPoly} />
+          </>
+        )}
+
+        {metric === 'ammonia' && (
+          <>
+            <path d={chartData.nh3Area} fill="url(#modalNh3Grad)" />
+            <polyline fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={chartData.nh3Poly} />
+          </>
+        )}
+
+        {metric === 'sound' && (
+          <>
+            <path d={chartData.sndArea} fill="url(#modalSndGrad)" />
+            <polyline fill="none" stroke="#8b5cf6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={chartData.sndPoly} />
+          </>
+        )}
+
+        {hoverPt && (
+          <g style={{ pointerEvents: 'none' }}>
+            <line
+              x1={hoverX}
+              y1={chartData.PY}
+              x2={hoverX}
+              y2={chartData.PY + chartData.iH}
+              stroke="#64748b"
+              strokeWidth="1.5"
+              strokeDasharray="2 2"
+            />
+            <circle cx={hoverX} cy={chartData.PY + chartData.iH / 2} r="4" fill="#ea580c" stroke="#ffffff" strokeWidth="2" />
+            <foreignObject x={tooltipX} y={chartData.PY + 10} width="142" height="92">
+              <div className="rounded-lg bg-slate-900 p-2 text-[10px] text-white shadow-lg space-y-0.5">
+                <p className="font-bold text-orange-300">⏱️ {hoverPt.timeLabel}</p>
+                <p className="flex justify-between"><span>Temp:</span><span className="font-bold">{hoverPt.temperature}°C</span></p>
+                <p className="flex justify-between"><span>Humidity:</span><span className="font-bold">{hoverPt.humidity}%</span></p>
+                <p className="flex justify-between"><span>NH₃:</span><span className="font-mono font-bold">{hoverPt.ammoniaPpm}</span></p>
+                <p className="flex justify-between"><span>Sound:</span><span className="font-bold">{hoverPt.soundDb} dB</span></p>
+              </div>
+            </foreignObject>
+          </g>
+        )}
+      </svg>
+
+      <div className="mt-2 flex flex-wrap items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 pt-2">
+        <div className="flex items-center gap-4">
+          {metric === 'temp_hum' && (
+            <>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded-sm bg-orange-500" /> Temperature (°C)</span>
+              <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 border-b-2 border-dashed border-sky-600" /> Humidity (%)</span>
+            </>
+          )}
+          {metric === 'ammonia' && (
+            <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded-sm bg-emerald-500" /> Ammonia NH₃ (ppm)</span>
+          )}
+          {metric === 'sound' && (
+            <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded-sm bg-purple-500" /> Sound Intensity (dB)</span>
+          )}
+        </div>
+
+        <span className="text-[10px] font-medium text-slate-400">
+          {pointCount} synchronized sampling intervals
+        </span>
+      </div>
+    </div>
+  );
+});
+
 export default function SqliteViewerTab() {
   const [groupedDatabases, setGroupedDatabases] = useState<DateGroupedSessions[]>([]);
   const [overview, setOverview] = useState<DatabaseOverview | null>(null);
@@ -176,12 +330,13 @@ export default function SqliteViewerTab() {
   const [modalUpdating, setModalUpdating] = useState(false);
   const [modalActiveTable, setModalActiveTable] = useState<string>('sensor_logs');
   const [modalChartMetric, setModalChartMetric] = useState<'temp_hum' | 'ammonia' | 'sound' | 'all'>('temp_hum');
-  const [chartHoverIdx, setChartHoverIdx] = useState<number | null>(null);
   const [modalTableSearch, setModalTableSearch] = useState('');
   const [modalTablePage, setModalTablePage] = useState(1);
   const [modalTablePageSize, setModalTablePageSize] = useState(50);
   const detailRequestId = useRef(0);
   const searchRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const modalOpenRef = useRef(false);
+  modalOpenRef.current = Boolean(selectedSession);
 
   // Fetch SQLite files and aggregations from API (supports silent real-time polling)
   const fetchDatabases = useCallback(async (silent = false) => {
@@ -209,12 +364,15 @@ export default function SqliteViewerTab() {
 
   useEffect(() => {
     fetchDatabases(false);
-    // Real-time background polling every 30 seconds while tab is visible (egress-friendly)
+    // Background polling every 60s only when tab is visible AND detail modal is closed
     const timer = window.setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      if (
+        !modalOpenRef.current &&
+        (typeof document === 'undefined' || document.visibilityState === 'visible')
+      ) {
         fetchDatabases(true);
       }
-    }, 30000);
+    }, 60000);
     return () => window.clearInterval(timer);
   }, [fetchDatabases]);
 
@@ -289,7 +447,6 @@ export default function SqliteViewerTab() {
     setModalActiveTable('sensor_logs');
     setModalTableSearch('');
     setModalTablePage(1);
-    setChartHoverIdx(null);
     await loadModalDetails(file, null, undefined, 0, '', true);
   };
 
@@ -298,7 +455,6 @@ export default function SqliteViewerTab() {
     setModalSelectedHour(hourKey);
     setModalTablePage(1);
     setModalTableSearch('');
-    setChartHoverIdx(null);
     if (!selectedSession) return;
 
     const hourOption = modalHourOptions.find((option) => option.key === hourKey);
@@ -969,7 +1125,7 @@ export default function SqliteViewerTab() {
       {/* ── DETAIL MODAL: REAL-TIME TABLE + DYNAMIC CHART ── */}
       {selectedSession && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-2 sm:p-4"
           onClick={handleCloseDetailModal}
           role="dialog"
           aria-modal="true"
@@ -1032,8 +1188,8 @@ export default function SqliteViewerTab() {
                   >
                     <option value="all">
                       {modalHourOptions.length <= 1
-                        ? `Recorded session (${modalHourOptions[0]?.label || selectedSession.sessionTime || 'Single video'})`
-                        : `All recorded hours (${selectedSession.sessionTime})`}
+                        ? `Recorded session (${formatCleanTimeRange(modalHourOptions[0]?.label || selectedSession.sessionTime) || 'Single video'})`
+                        : `All recorded hours (${formatCleanTimeRange(selectedSession.sessionTime)})`}
                     </option>
                     {modalHourOptions.map((option) => (
                       <option key={option.key} value={option.key}>
@@ -1125,136 +1281,11 @@ export default function SqliteViewerTab() {
                     <RefreshCw className="h-6 w-6 animate-spin text-orange-500" />
                   </div>
                 ) : chartData ? (
-                  <div className="rounded-2xl border border-slate-200 bg-gradient-to-b from-slate-50/50 to-white p-4 shadow-2xs">
-                    <svg
-                      viewBox={`0 0 ${chartData.W} ${chartData.H}`}
-                      className="h-56 w-full select-none overflow-visible"
-                      onMouseLeave={() => setChartHoverIdx(null)}
-                    >
-                      <defs>
-                        <linearGradient id="modalTempGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#f97316" stopOpacity="0.32" />
-                          <stop offset="100%" stopColor="#f97316" stopOpacity="0.0" />
-                        </linearGradient>
-                        <linearGradient id="modalNh3Grad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#10b981" stopOpacity="0.32" />
-                          <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
-                        </linearGradient>
-                        <linearGradient id="modalSndGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.28" />
-                          <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.0" />
-                        </linearGradient>
-                        <linearGradient id="modalThiGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.32" />
-                          <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-
-                      {/* Horizontal Grid lines */}
-                      {[chartData.PY, chartData.PY + chartData.iH / 2, chartData.PY + chartData.iH].map((y, i) => (
-                        <line
-                          key={i}
-                          x1={chartData.PX}
-                          y1={y}
-                          x2={chartData.W - chartData.PX}
-                          y2={y}
-                          stroke={i === 2 ? '#cbd5e1' : '#f1f5f9'}
-                          strokeDasharray={i === 2 ? undefined : '4 4'}
-                        />
-                      ))}
-
-                      {/* Metric Plots */}
-                      {modalChartMetric === 'temp_hum' && (
-                        <>
-                          <path d={chartData.tArea} fill="url(#modalTempGrad)" />
-                          <polyline fill="none" stroke="#f97316" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={chartData.tPoly} />
-                          <polyline fill="none" stroke="#0284c7" strokeWidth="2" strokeDasharray="3 3" strokeLinecap="round" strokeLinejoin="round" points={chartData.hPoly} />
-                        </>
-                      )}
-
-                      {modalChartMetric === 'ammonia' && (
-                        <>
-                          <path d={chartData.nh3Area} fill="url(#modalNh3Grad)" />
-                          <polyline fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={chartData.nh3Poly} />
-                        </>
-                      )}
-
-                      {modalChartMetric === 'sound' && (
-                        <>
-                          <path d={chartData.sndArea} fill="url(#modalSndGrad)" />
-                          <polyline fill="none" stroke="#8b5cf6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={chartData.sndPoly} />
-                        </>
-                      )}
-
-                      {/* Interactive hover hit boxes */}
-                      {chartData.points.map((pt, idx) => (
-                        <rect
-                          key={idx}
-                          x={chartData.gx(idx) - 8}
-                          y={chartData.PY}
-                          width={16}
-                          height={chartData.iH}
-                          fill="transparent"
-                          className="cursor-pointer"
-                          onMouseEnter={() => setChartHoverIdx(idx)}
-                        />
-                      ))}
-
-                      {/* Active hover crosshair and tooltip */}
-                      {chartHoverIdx !== null && chartData.points[chartHoverIdx] && (() => {
-                        const hoverPt = chartData.points[chartHoverIdx];
-                        const x = chartData.gx(chartHoverIdx);
-                        const isRightHalf = x > chartData.W / 2;
-                        const tooltipX = isRightHalf ? x - 150 : x + 15;
-                        return (
-                          <g>
-                            <line
-                              x1={x}
-                              y1={chartData.PY}
-                              x2={x}
-                              y2={chartData.PY + chartData.iH}
-                              stroke="#64748b"
-                              strokeWidth="1.5"
-                              strokeDasharray="2 2"
-                            />
-                            <circle cx={x} cy={chartData.PY + chartData.iH / 2} r="4" fill="#ea580c" stroke="#ffffff" strokeWidth="2" />
-                            {/* Floating tooltip */}
-                            <foreignObject x={tooltipX} y={chartData.PY + 10} width="140" height="90">
-                              <div className="rounded-lg bg-slate-900/90 p-2 text-[10px] text-white shadow-xl backdrop-blur-sm space-y-0.5">
-                                <p className="font-bold text-orange-300">⏱️ {hoverPt.timeLabel}</p>
-                                <p className="flex justify-between"><span>Temp:</span><span className="font-bold">{hoverPt.temperature}°C</span></p>
-                                <p className="flex justify-between"><span>Humidity:</span><span className="font-bold">{hoverPt.humidity}%</span></p>
-                                <p className="flex justify-between"><span>NH₃:</span><span className="font-mono font-bold">{hoverPt.ammoniaPpm}</span></p>
-                                <p className="flex justify-between"><span>Sound:</span><span className="font-bold">{hoverPt.soundDb} dB</span></p>
-                              </div>
-                            </foreignObject>
-                          </g>
-                        );
-                      })()}
-                    </svg>
-
-                    {/* Chart Legend */}
-                    <div className="mt-2 flex flex-wrap items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 pt-2">
-                      <div className="flex items-center gap-4">
-                        {modalChartMetric === 'temp_hum' && (
-                          <>
-                            <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded-sm bg-orange-500" /> Temperature (°C)</span>
-                            <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 border-b-2 border-dashed border-sky-600" /> Humidity (%)</span>
-                          </>
-                        )}
-                        {modalChartMetric === 'ammonia' && (
-                          <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded-sm bg-emerald-500" /> Ammonia NH₃ (ppm)</span>
-                        )}
-                        {modalChartMetric === 'sound' && (
-                          <span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded-sm bg-purple-500" /> Sound Intensity (dB)</span>
-                        )}
-                      </div>
-
-                      <span className="text-[10px] font-medium text-slate-400">
-                        {modalChartPoints.length} synchronized sampling intervals
-                      </span>
-                    </div>
-                  </div>
+                  <TelemetryTimelineChart
+                    chartData={chartData}
+                    metric={modalChartMetric}
+                    pointCount={modalChartPoints.length}
+                  />
                 ) : (
                   <div className="flex h-36 items-center justify-center rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-400">
                     No chart data available for this session.

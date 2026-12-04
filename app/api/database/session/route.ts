@@ -165,10 +165,10 @@ export async function GET(req: NextRequest) {
           totalRows: result.totalRows,
         };
       } else {
-        // Otherwise return all rows (capped for large tables to preserve performance)
+        // Otherwise return bounded preview rows so modal opens instantaneously
         const countRes = db.exec(`SELECT COUNT(*) FROM "${t.replace(/[^a-zA-Z0-9_]/g, '')}";`);
         const totalRows = countRes.length && countRes[0].values.length ? Number(countRes[0].values[0][0]) : 0;
-        const maxFetch = 2000;
+        const maxFetch = 300;
         const result = totalRows > maxFetch
           ? queryTableData(db, t, maxFetch, 0)
           : queryTableAllRows(db, t);
