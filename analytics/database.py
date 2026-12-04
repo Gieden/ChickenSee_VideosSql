@@ -427,15 +427,63 @@ class DatabaseManager:
             pass
 
     def cancel_processing_job(self, job_id: int) -> bool:
-        """Mark an active analysis as cancelled so its worker can stop safely."""
+        """Mark an active or queued analysis as cancelled so its worker can stop safely."""
         with self.get_session() as session:
             job = session.get(ProcessingJob, job_id)
-            if not job or job.status != JobStatus.PROCESSING:
+            if not job or job.status not in (JobStatus.PROCESSING, JobStatus.QUEUED):
                 return False
             job.status = JobStatus.CANCELLED
             job.error_message = "Cancelled by user."
             session.commit()
             return True
+
+    def reprocess_job(self, job_id: int) -> bool:
+        """Re-queue a single CANCELLED or FAILED job for reprocessing. Never touches COMPLETED jobs."""
+        with self.get_session() as session:
+            job = session.get(ProcessingJob, job_id)
+            if not job or job.status not in (JobStatus.CANCELLED, JobStatus.FAILED):
+                return False
+            if not job.video_path or not Path(job.video_path).is_file():
+                return False
+            for metric in list(job.half_hour_metrics):
+                session.delete(metric)
+            job.status = JobStatus.QUEUED
+            job.progress_frames = 0
+            job.frames_processed = 0
+            job.completed_at = None
+            job.error_message = "Re-queued by user for reprocessing."
+            session.commit()
+            return True
+
+    def reprocess_all_cancelled(self) -> int:
+        """Re-queue all CANCELLED jobs whose source video still exists on disk. Never touches COMPLETED jobs."""
+        from .sensor_utils import is_official_video_with_sensors
+
+        with self.get_session() as session:
+            cancelled_jobs = (
+                session.query(ProcessingJob)
+                .filter(ProcessingJob.status == JobStatus.CANCELLED)
+                .order_by(ProcessingJob.created_at.asc(), ProcessingJob.id.asc())
+                .all()
+            )
+            requeued = 0
+            for job in cancelled_jobs:
+                if not job.video_path:
+                    continue
+                vpath = Path(job.video_path)
+                if not vpath.is_file() or not is_official_video_with_sensors(vpath):
+                    continue
+                for metric in list(job.half_hour_metrics):
+                    session.delete(metric)
+                job.status = JobStatus.QUEUED
+                job.progress_frames = 0
+                job.frames_processed = 0
+                job.completed_at = None
+                job.error_message = "Re-queued by user for reprocessing."
+                requeued += 1
+            if requeued > 0:
+                session.commit()
+            return requeued
 
     def is_job_cancelled(self, job_id: int) -> bool:
         with self.get_session() as session:

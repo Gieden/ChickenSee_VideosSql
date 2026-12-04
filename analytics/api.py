@@ -326,6 +326,7 @@ def get_detection_queue(limit: int = Query(default=500, le=500)):
         item for item in job_items
         if item["status"] in (
             JobStatus.COMPLETED.value,
+            JobStatus.CANCELLED.value,
             JobStatus.FAILED.value,
         )
     ]
@@ -505,7 +506,7 @@ def trigger_process_file(
 
 @app.post("/jobs/{job_id}/cancel", tags=["Job State Manager"])
 def cancel_processing_job(job_id: int):
-    """Request cancellation of an active video analysis."""
+    """Request cancellation of an active or queued video analysis."""
     if DB.cancel_processing_job(job_id):
         return {
             "job_id": job_id,
@@ -523,6 +524,59 @@ def cancel_processing_job(job_id: int):
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Analysis job {job_id} is {job.status.value.lower()} and cannot be cancelled.",
         )
+
+
+@app.post("/jobs/{job_id}/reprocess", tags=["Job State Manager"])
+def reprocess_cancelled_job(job_id: int):
+    """Re-queue a single CANCELLED or FAILED video for reprocessing. Completed videos are never reprocessed."""
+    with DB.get_session() as session:
+        job = session.get(ProcessingJob, job_id)
+        if job is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Analysis job {job_id} was not found.",
+            )
+        if job.status == JobStatus.COMPLETED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"{job.video_filename} is already completed and will not be reprocessed.",
+            )
+        if job.status not in (JobStatus.CANCELLED, JobStatus.FAILED):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Analysis job {job_id} is {job.status.value.lower()} and cannot be reprocessed.",
+            )
+        if not job.video_path or not Path(job.video_path).is_file():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Source video file for {job.video_filename} no longer exists on disk.",
+            )
+
+    if DB.reprocess_job(job_id):
+        return {
+            "job_id": job_id,
+            "status": JobStatus.QUEUED.value,
+            "message": "Video re-queued for processing. The worker will pick it up automatically.",
+        }
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=f"Could not re-queue analysis job {job_id}.",
+    )
+
+
+@app.post("/jobs/reprocess-cancelled", tags=["Job State Manager"])
+def reprocess_all_cancelled_jobs():
+    """Re-queue all CANCELLED videos in watched folders while leaving COMPLETED videos untouched."""
+    requeued_count = DB.reprocess_all_cancelled()
+    if requeued_count == 0:
+        return {
+            "requeued_count": 0,
+            "message": "No cancelled videos available to reprocess (completed videos are skipped).",
+        }
+    return {
+        "requeued_count": requeued_count,
+        "message": f"Re-queued {requeued_count} cancelled video(s) for processing (completed videos untouched).",
+    }
 
 
 
@@ -635,4 +689,4 @@ def start_server():
 
 
 if __name__ == "__main__":
-    start_server()
+    start_server()

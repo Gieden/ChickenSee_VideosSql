@@ -1426,7 +1426,7 @@ class ChickenSeeDesktop:
 
         self._queue_status_var = tk.StringVar(value="All")
         self._status_pills: Dict[str, tk.Label] = {}
-        for pill_label in ("All", "Completed", "Failed"):
+        for pill_label in ("All", "Completed", "Cancelled", "Failed"):
             is_active = (pill_label == "All")
             pill_lbl = tk.Label(
                 filter_bar,
@@ -1444,6 +1444,17 @@ class ChickenSeeDesktop:
             pill_lbl.bind("<Enter>", lambda e, val=pill_label: self._on_status_pill_hover(val, True))
             pill_lbl.bind("<Leave>", lambda e, val=pill_label: self._on_status_pill_hover(val, False))
             self._status_pills[pill_label] = pill_lbl
+
+        self.reprocess_in_progress = False
+        self._queue_items_by_iid: Dict[str, Dict[str, Any]] = {}
+        self.reprocess_cancelled_button = ttk.Button(
+            filter_bar,
+            text="Reprocess cancelled",
+            style="Secondary.TButton",
+            command=self._reprocess_cancelled_videos,
+            state="disabled",
+        )
+        self.reprocess_cancelled_button.pack(side="right")
 
         self._cached_queue_data: Optional[Dict[str, Any]] = None
         # ───────────────────────────────────────────────────────────────
@@ -1487,6 +1498,8 @@ class ChickenSeeDesktop:
             table_frame, orient="vertical", command=self.queue_tree.yview
         )
         self.queue_tree.configure(yscrollcommand=scrollbar.set)
+        self.queue_tree.bind("<<TreeviewSelect>>", lambda _e: self._sync_reprocess_button_state())
+        self.queue_tree.bind("<Double-1>", self._on_queue_row_double_click)
         self.queue_tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
@@ -2325,6 +2338,88 @@ class ChickenSeeDesktop:
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as error:
             self.events.put(("cancel_done", False, f"Could not request cancellation: {error}"))
 
+    def _get_selected_reprocessable_item(self) -> Optional[Dict[str, Any]]:
+        if not hasattr(self, "queue_tree"):
+            return None
+        selection = self.queue_tree.selection()
+        if not selection:
+            return None
+        item = self._queue_items_by_iid.get(selection[0])
+        if not item:
+            return None
+        status_val = str(item.get("status", "")).upper()
+        if status_val in ("CANCELLED", "FAILED") and item.get("job_id") is not None:
+            return item
+        return None
+
+    def _sync_reprocess_button_state(self) -> None:
+        if not hasattr(self, "reprocess_cancelled_button"):
+            return
+        if self.reprocess_in_progress:
+            self.reprocess_cancelled_button.configure(state="disabled", text="Re-queuing…")
+            return
+        selected = self._get_selected_reprocessable_item()
+        cancelled_count = 0
+        if self._cached_queue_data:
+            cancelled_count = int(self._cached_queue_data.get("summary", {}).get("cancelled", 0) or 0)
+        if selected is not None:
+            self.reprocess_cancelled_button.configure(state="normal", text="Reprocess selected")
+        elif cancelled_count > 0:
+            self.reprocess_cancelled_button.configure(
+                state="normal",
+                text=f"Reprocess cancelled ({cancelled_count})",
+            )
+        else:
+            self.reprocess_cancelled_button.configure(state="disabled", text="Reprocess cancelled")
+
+    def _on_queue_row_double_click(self, _event=None) -> None:
+        selected = self._get_selected_reprocessable_item()
+        if selected is not None:
+            self._reprocess_cancelled_videos()
+
+    def _reprocess_cancelled_videos(self) -> None:
+        if self.reprocess_in_progress:
+            return
+        selected = self._get_selected_reprocessable_item()
+        if selected is not None:
+            job_id = int(selected["job_id"])
+            vid_name = selected.get("video_filename", f"job #{job_id}")
+            if not messagebox.askyesno(
+                "Reprocess video?",
+                f"Re-queue '{vid_name}' for analysis?\n\nCompleted videos in your watched folders will not be affected.",
+            ):
+                return
+            url = f"http://127.0.0.1:8000/jobs/{job_id}/reprocess"
+        else:
+            cancelled_count = int((self._cached_queue_data or {}).get("summary", {}).get("cancelled", 0) or 0)
+            if cancelled_count <= 0:
+                return
+            if not messagebox.askyesno(
+                "Reprocess cancelled videos?",
+                f"Re-queue {cancelled_count} cancelled video(s) for analysis?\n\nCompleted videos will be skipped and left untouched.",
+            ):
+                return
+            url = "http://127.0.0.1:8000/jobs/reprocess-cancelled"
+
+        self.reprocess_in_progress = True
+        self._sync_reprocess_button_state()
+        threading.Thread(target=self._reprocess_worker, args=(url,), daemon=True).start()
+
+    def _reprocess_worker(self, url: str) -> None:
+        request = urllib.request.Request(url, data=b"", method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            self.events.put(("reprocess_done", True, payload.get("message", "Video re-queued for processing.")))
+        except urllib.error.HTTPError as error:
+            try:
+                detail = json.loads(error.read().decode("utf-8")).get("detail", str(error))
+            except (json.JSONDecodeError, OSError):
+                detail = str(error)
+            self.events.put(("reprocess_done", False, detail))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as error:
+            self.events.put(("reprocess_done", False, f"Could not re-queue video: {error}"))
+
     def _status_worker(self) -> None:
         try:
             statuses = find_service_processes()
@@ -2508,6 +2603,14 @@ class ChickenSeeDesktop:
                         self._log(event[2])
                     else:
                         messagebox.showerror("Could not cancel analysis", event[2])
+                    self._refresh_status()
+                elif event[0] == "reprocess_done":
+                    self.reprocess_in_progress = False
+                    self._sync_reprocess_button_state()
+                    if event[1]:
+                        self._log(event[2])
+                    else:
+                        messagebox.showerror("Could not reprocess video", event[2])
                     self._refresh_status()
                 elif event[0] == "initialize_done":
                     self._set_busy(False)
@@ -2747,6 +2850,7 @@ class ChickenSeeDesktop:
 
         self._cached_queue_data = queue_data
         self._render_queue_tree()
+        self._sync_reprocess_button_state()
 
     # ── Filter helpers ─────────────────────────────────────────────────────
 
@@ -2790,9 +2894,10 @@ class ChickenSeeDesktop:
 
         for item_id in self.queue_tree.get_children():
             self.queue_tree.delete(item_id)
+        self._queue_items_by_iid = {}
 
-        items = [i for i in queue_data.get("items", []) if str(i.get("status", "")).upper() != "CANCELLED"]
-        HISTORY_STATUSES = {"COMPLETED", "FAILED"}
+        items = list(queue_data.get("items", []))
+        HISTORY_STATUSES = {"COMPLETED", "CANCELLED", "FAILED"}
         active_items = [i for i in items if i.get("status", "") not in HISTORY_STATUSES]
         history_items = [i for i in items if i.get("status", "") in HISTORY_STATUSES]
 
@@ -2865,6 +2970,7 @@ class ChickenSeeDesktop:
                 frames = f"{item['progress_frames']} / {item['total_frames']}"
             details = item.get("details") or item.get("video_path") or ""
             iid = f"item_{item['item_id']}"
+            self._queue_items_by_iid[iid] = item
             self.queue_tree.insert(
                 "",
                 "end",
@@ -2902,6 +3008,7 @@ class ChickenSeeDesktop:
                     frames = f"{item['progress_frames']} / {item['total_frames']}"
                 details = item.get("details") or item.get("video_path") or ""
                 iid = f"item_{item['item_id']}"
+                self._queue_items_by_iid[iid] = item
                 self.queue_tree.insert(
                     group_iid,
                     "end",
