@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from local_store import (
     VIDEOS_DIR,
     get_dated_videos_dir,
+    is_queue_paused,
     write_detection_status_json,
     write_live_detection_frame,
     write_results_json,
@@ -168,6 +169,10 @@ class ZampenAnalyticsWorker:
 
         while self.running:
             try:
+                if is_queue_paused():
+                    self._fs_event.wait(timeout=0.5)
+                    self._fs_event.clear()
+                    continue
                 candidate = self._find_next_completed_hourly_video()
                 if candidate:
                     filepath, filename, start_dt, end_dt = candidate
@@ -794,6 +799,13 @@ class ZampenAnalyticsWorker:
     def _raise_if_cancelled(job_id: int) -> None:
         if DB.is_job_cancelled(job_id):
             raise AnalysisCancelled("Video analysis was cancelled by the user.")
+        if is_queue_paused():
+            print(f"[WORKER] Analysis paused at user request (job #{job_id}). Waiting for resume...")
+            while is_queue_paused():
+                if DB.is_job_cancelled(job_id):
+                    raise AnalysisCancelled("Video analysis was cancelled by the user.")
+                time.sleep(0.4)
+            print(f"[WORKER] Analysis resumed (job #{job_id}).")
 
     def _update_persisted_queue_status(
         self,

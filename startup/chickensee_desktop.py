@@ -1377,6 +1377,17 @@ class ChickenSeeDesktop:
         )
         self.cancel_analysis_button.pack(side="right")
 
+        self.queue_paused = False
+        self.pause_in_progress = False
+        self.pause_queue_button = ttk.Button(
+            current_header,
+            text="Pause queue",
+            style="Secondary.TButton",
+            command=self._toggle_pause_queue,
+            state="disabled",
+        )
+        self.pause_queue_button.pack(side="right", padx=(0, 8))
+
         self.queue_progress = ttk.Progressbar(
             current, orient="horizontal", mode="determinate", maximum=100
         )
@@ -2420,6 +2431,46 @@ class ChickenSeeDesktop:
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as error:
             self.events.put(("reprocess_done", False, f"Could not re-queue video: {error}"))
 
+    def _toggle_pause_queue(self) -> None:
+        if self.pause_in_progress:
+            return
+        target_pause = not self.queue_paused
+        self.pause_in_progress = True
+        self.pause_queue_button.configure(
+            state="disabled",
+            text="Pausing…" if target_pause else "Resuming…",
+        )
+        threading.Thread(
+            target=self._toggle_pause_worker,
+            args=(target_pause,),
+            daemon=True,
+        ).start()
+
+    def _toggle_pause_worker(self, target_pause: bool) -> None:
+        endpoint = "pause" if target_pause else "resume"
+        request = urllib.request.Request(
+            f"http://127.0.0.1:8000/queue/{endpoint}",
+            data=b"",
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            self.events.put((
+                "pause_done",
+                True,
+                bool(payload.get("paused", target_pause)),
+                payload.get("message", "Queue paused." if target_pause else "Queue resumed."),
+            ))
+        except urllib.error.HTTPError as error:
+            try:
+                detail = json.loads(error.read().decode("utf-8")).get("detail", str(error))
+            except (json.JSONDecodeError, OSError):
+                detail = str(error)
+            self.events.put(("pause_done", False, self.queue_paused, detail))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as error:
+            self.events.put(("pause_done", False, self.queue_paused, f"Could not update pause state: {error}"))
+
     def _status_worker(self) -> None:
         try:
             statuses = find_service_processes()
@@ -2612,6 +2663,14 @@ class ChickenSeeDesktop:
                     else:
                         messagebox.showerror("Could not reprocess video", event[2])
                     self._refresh_status()
+                elif event[0] == "pause_done":
+                    self.pause_in_progress = False
+                    if event[1]:
+                        self.queue_paused = bool(event[2])
+                        self._log(event[3])
+                    else:
+                        messagebox.showerror("Could not update queue pause state", event[3])
+                    self._refresh_status()
                 elif event[0] == "initialize_done":
                     self._set_busy(False)
                     if event[1]:
@@ -2793,6 +2852,17 @@ class ChickenSeeDesktop:
             )
             return
 
+        self.queue_paused = bool(queue_data.get("paused", False))
+        if hasattr(self, "pause_queue_button"):
+            self.pause_queue_button.configure(
+                state="disabled" if self.pause_in_progress else "normal",
+                text=(
+                    ("Pausing…" if not self.queue_paused else "Resuming…")
+                    if self.pause_in_progress
+                    else ("Resume queue" if self.queue_paused else "Pause queue")
+                ),
+            )
+
         items = queue_data.get("items", [])
         active = next(
             (item for item in items if item.get("status") == "PROCESSING"), None
@@ -2801,13 +2871,19 @@ class ChickenSeeDesktop:
             self.active_job_id = active.get("job_id")
             percentage = active.get("progress_percent")
             progress_text = format_queue_progress("PROCESSING", percentage)
+            paused_suffix = "  ·  PAUSED" if self.queue_paused else ""
             self.queue_active_label.configure(
-                text=f"{active.get('video_filename', 'Video')}  ·  {progress_text}"
+                text=f"{active.get('video_filename', 'Video')}  ·  {progress_text}{paused_suffix}"
             )
             if hasattr(self, "queue_status_badge"):
-                self.queue_status_badge.configure(
-                    text="●  PROCESSING", bg=COLORS["amber_soft"], fg=COLORS["amber_text"]
-                )
+                if self.queue_paused:
+                    self.queue_status_badge.configure(
+                        text="●  PAUSED", bg=COLORS["amber_soft"], fg=COLORS["amber_text"]
+                    )
+                else:
+                    self.queue_status_badge.configure(
+                        text="●  PROCESSING", bg=COLORS["amber_soft"], fg=COLORS["amber_text"]
+                    )
             self.queue_progress.configure(value=percentage or 0)
             self.cancel_analysis_button.configure(
                 state="disabled" if self.cancel_in_progress else "normal",
@@ -2815,11 +2891,20 @@ class ChickenSeeDesktop:
             )
         else:
             self.active_job_id = None
-            self.queue_active_label.configure(text="No active analysis — Standby")
+            self.queue_active_label.configure(
+                text="Queue paused — Click Resume queue to continue"
+                if self.queue_paused
+                else "No active analysis — Standby"
+            )
             if hasattr(self, "queue_status_badge"):
-                self.queue_status_badge.configure(
-                    text="●  IDLE", bg=COLORS["green_soft"], fg=COLORS["green_text"]
-                )
+                if self.queue_paused:
+                    self.queue_status_badge.configure(
+                        text="●  PAUSED", bg=COLORS["amber_soft"], fg=COLORS["amber_text"]
+                    )
+                else:
+                    self.queue_status_badge.configure(
+                        text="●  IDLE", bg=COLORS["green_soft"], fg=COLORS["green_text"]
+                    )
             self.queue_progress.configure(value=0)
             self.cancel_analysis_button.configure(state="disabled", text="Cancel analysis")
 

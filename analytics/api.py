@@ -357,9 +357,11 @@ def get_detection_queue(limit: int = Query(default=500, le=500)):
     )
 
     try:
-        from local_store import write_queue_status_json
+        from local_store import is_queue_paused, write_queue_status_json
+        queue_paused = is_queue_paused()
         write_queue_status_json({
             "updated_at": datetime.datetime.utcnow().isoformat() + "Z",
+            "paused": queue_paused,
             "is_queueing": (summary["processing"] + summary["queued"] + summary["waiting"]) > 0,
             "active_video": active_item.get("video_filename") if active_item else None,
             "active_progress": active_item.get("progress_percent") if active_item else None,
@@ -393,6 +395,7 @@ def get_detection_queue(limit: int = Query(default=500, le=500)):
         warnings.append(warning)
         print(f"[QUEUE WARN] {warning}")
 
+    from local_store import is_queue_paused
     return {
         "items": items,
         "warnings": warnings,
@@ -400,6 +403,29 @@ def get_detection_queue(limit: int = Query(default=500, le=500)):
         "missing_watch_directories": missing_video_dirs,
         "summary": summary,
         "active_detection": active_detection,
+        "paused": is_queue_paused(),
+    }
+
+
+@app.post("/queue/pause", tags=["Job State Manager"])
+def pause_detection_queue():
+    """Pause the detection queue and hold any active analysis at its current frame."""
+    from local_store import set_queue_paused
+    set_queue_paused(True)
+    return {
+        "paused": True,
+        "message": "Queue paused. Active analysis will hold at its current frame until resumed.",
+    }
+
+
+@app.post("/queue/resume", tags=["Job State Manager"])
+def resume_detection_queue():
+    """Resume the detection queue and continue analysis from the paused frame."""
+    from local_store import set_queue_paused
+    set_queue_paused(False)
+    return {
+        "paused": False,
+        "message": "Queue resumed. Analysis will continue automatically.",
     }
 
 

@@ -67,6 +67,28 @@ def ensure_dirs() -> None:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def is_queue_paused() -> bool:
+    """Return True if the detection queue has been paused by the user."""
+    try:
+        return (RESULTS_DIR / ".queue_paused").is_file()
+    except OSError:
+        return False
+
+
+def set_queue_paused(paused: bool) -> bool:
+    """Persist the detection queue pause state across worker and API processes."""
+    ensure_dirs()
+    flag_path = RESULTS_DIR / ".queue_paused"
+    if paused:
+        flag_path.write_text("paused\n", encoding="utf-8")
+        return True
+    try:
+        flag_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return False
+
+
 def json_default(obj: Any):
     if isinstance(obj, (datetime, date)):
         return obj.isoformat()
