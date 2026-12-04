@@ -14,6 +14,9 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  FolderOpen,
   RefreshCw,
   Eye,
   FileCode,
@@ -458,6 +461,18 @@ export default function SqliteViewerTab() {
     };
   }, [modalChartPoints]);
 
+  const formatCleanTimeRange = (raw?: string | null): string => {
+    if (!raw) return '7:00 AM – 5:00 PM';
+    const parts = raw
+      .split(/\s*[–—-]\s*/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0]} – ${parts[parts.length - 1]}`;
+    }
+    return raw;
+  };
+
   const renderFileCard = (file: SessionFileMeta, fileIdx: number) => {
     const avg = file.averages;
     const readingCount = avg?.totalReadings || 0;
@@ -465,25 +480,21 @@ export default function SqliteViewerTab() {
       <div
         key={file.storagePath || fileIdx}
         onClick={() => handleOpenDetailModal(file)}
-        className="group relative cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-all duration-200 hover:border-orange-300 hover:shadow-md hover:shadow-orange-500/5"
+        className="group relative cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-all duration-200 hover:border-orange-300 hover:shadow-sm"
       >
         {/* Instance Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-orange-600 px-2 py-0.5 font-mono text-[11px] font-bold text-white shadow-2xs">
-                sensors.sqlite
-              </span>
-              <span className="text-xs font-extrabold text-slate-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-extrabold text-slate-900">
                 {file.sessionTime || file.sessionLabel || `Session ${fileIdx + 1}`}
               </span>
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500">
                 {formatBytes(file.size)}
               </span>
             </div>
-
-            <p className="mt-1 text-[11px] font-mono text-slate-400 truncate" title={file.sessionFolder || file.storagePath}>
-              📁 {file.sessionFolder || file.storagePath}
+            <p className="mt-0.5 text-[11px] font-mono text-slate-400 truncate" title={file.sessionFolder || file.storagePath}>
+              {file.sessionFolder || file.storagePath}
             </p>
           </div>
 
@@ -493,104 +504,86 @@ export default function SqliteViewerTab() {
               e.stopPropagation();
               handleOpenDetailModal(file);
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 shadow-2xs transition group-hover:bg-orange-600 group-hover:text-white group-hover:border-orange-600"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 transition group-hover:bg-orange-600 group-hover:text-white group-hover:border-orange-600"
           >
             <Eye className="h-3.5 w-3.5" />
             <span>Inspect</span>
           </button>
         </div>
 
-        {/* Calculated Sensor Averages (Dashboard Aggregation) */}
-        <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {/* Average Temperature */}
-          <div className="rounded-xl bg-amber-50/50 border border-amber-100 p-2.5">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1">
-              <Thermometer className="h-3 w-3" /> Avg Temp
+        {/* Calculated Sensor Averages */}
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="rounded-lg bg-amber-50/50 border border-amber-100 px-2.5 py-2">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-amber-700 flex items-center gap-1">
+              <Thermometer className="h-3 w-3" /> Temp
             </span>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-base font-extrabold text-slate-900">
-                {avg?.avgTemperature !== null ? `${avg.avgTemperature.toFixed(1)}°C` : '—'}
-              </span>
-              {avg?.minTemperature !== null && (
-                <span className="text-[9px] font-mono text-slate-400">
-                  {avg.minTemperature}°–{avg.maxTemperature}°
-                </span>
-              )}
-            </div>
+            <p className="mt-1 text-sm font-extrabold text-slate-900">
+              {avg?.avgTemperature !== null ? `${avg.avgTemperature.toFixed(1)}°C` : '—'}
+            </p>
+            {avg?.minTemperature !== null && (
+              <p className="mt-0.5 text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                {avg.minTemperature}°–{avg.maxTemperature}°
+              </p>
+            )}
           </div>
 
-          {/* Average Humidity */}
-          <div className="rounded-xl bg-sky-50/50 border border-sky-100 p-2.5">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-sky-700 flex items-center gap-1">
-              <Droplets className="h-3 w-3" /> Avg Humidity
+          <div className="rounded-lg bg-sky-50/50 border border-sky-100 px-2.5 py-2">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-sky-700 flex items-center gap-1">
+              <Droplets className="h-3 w-3" /> Humidity
             </span>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-base font-extrabold text-slate-900">
-                {avg?.avgHumidity !== null ? `${avg.avgHumidity.toFixed(1)}%` : '—'}
-              </span>
-              {avg?.minHumidity !== null && (
-                <span className="text-[9px] font-mono text-slate-400">
-                  {avg.minHumidity}%–{avg.maxHumidity}%
-                </span>
-              )}
-            </div>
+            <p className="mt-1 text-sm font-extrabold text-slate-900">
+              {avg?.avgHumidity !== null ? `${avg.avgHumidity.toFixed(1)}%` : '—'}
+            </p>
+            {avg?.minHumidity !== null && (
+              <p className="mt-0.5 text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                {avg.minHumidity}%–{avg.maxHumidity}%
+              </p>
+            )}
           </div>
 
-          {/* Average Ammonia */}
-          <div className="rounded-xl bg-emerald-50/50 border border-emerald-100 p-2.5">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
-              <Wind className="h-3 w-3" /> Avg Ammonia
+          <div className="rounded-lg bg-emerald-50/50 border border-emerald-100 px-2.5 py-2">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 flex items-center gap-1">
+              <Wind className="h-3 w-3" /> Ammonia
             </span>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-sm font-extrabold text-slate-900 font-mono truncate" title={`${avg?.avgAmmoniaPpm} ppm`}>
-                {avg?.avgAmmoniaPpm !== null ? `${avg.avgAmmoniaPpm.toFixed(5)}` : '—'}
-              </span>
-              <span className="text-[9px] font-semibold text-slate-400">ppm</span>
-            </div>
+            <p className="mt-1 text-sm font-extrabold text-slate-900 font-mono truncate" title={`${avg?.avgAmmoniaPpm} ppm`}>
+              {avg?.avgAmmoniaPpm !== null ? `${avg.avgAmmoniaPpm.toFixed(5)}` : '—'}
+            </p>
+            <p className="mt-0.5 text-[10px] font-medium text-slate-400">ppm</p>
           </div>
 
-          {/* Average Sound */}
-          <div className="rounded-xl bg-purple-50/50 border border-purple-100 p-2.5">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-purple-700 flex items-center gap-1">
-              <Radio className="h-3 w-3" /> Avg Sound
+          <div className="rounded-lg bg-purple-50/50 border border-purple-100 px-2.5 py-2">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-purple-700 flex items-center gap-1">
+              <Radio className="h-3 w-3" /> Sound
             </span>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-base font-extrabold text-slate-900">
-                {avg?.avgSoundDb !== null ? `${avg.avgSoundDb.toFixed(1)} dB` : '—'}
-              </span>
-              {avg?.minSoundDb !== null && (
-                <span className="text-[9px] font-mono text-slate-400">
-                  {avg.minSoundDb}–{avg.maxSoundDb}
-                </span>
-              )}
-            </div>
+            <p className="mt-1 text-sm font-extrabold text-slate-900">
+              {avg?.avgSoundDb !== null ? `${avg.avgSoundDb.toFixed(1)} dB` : '—'}
+            </p>
+            {avg?.minSoundDb !== null && (
+              <p className="mt-0.5 text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                {avg.minSoundDb}–{avg.maxSoundDb} dB
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Card Footer: Metadata & Inspect Prompt */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-slate-500 border-t border-slate-100/80">
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1 font-semibold text-slate-700">
-              <Activity className="h-3 w-3 text-orange-500" />
-              {readingCount.toLocaleString()} readings
-            </span>
-            {avg?.durationSeconds && (
-              <span className="flex items-center gap-1 text-slate-500">
-                <Clock className="h-3 w-3 text-slate-400" />
-                {formatDuration(avg.durationSeconds)}
-              </span>
-            )}
-            {avg?.videoFile && (
-              <span className="flex items-center gap-1 text-slate-500 truncate max-w-[10rem]">
-                <Video className="h-3 w-3 text-slate-400" />
-                {avg.videoFile}
-              </span>
-            )}
-          </div>
-
-          <span className="text-xs font-bold text-orange-600 group-hover:translate-x-0.5 transition-transform">
-            Inspect Telemetry &amp; Chart →
+        {/* Compact Card Footer */}
+        <div className="mt-3 flex flex-wrap items-center gap-3 pt-2 text-[11px] text-slate-500 border-t border-slate-100/80">
+          <span className="flex items-center gap-1 font-semibold text-slate-700">
+            <Activity className="h-3 w-3 text-orange-500" />
+            {readingCount.toLocaleString()} readings
           </span>
+          {avg?.durationSeconds && (
+            <span className="flex items-center gap-1">
+              <Clock className="h-3 w-3 text-slate-400" />
+              {formatDuration(avg.durationSeconds)}
+            </span>
+          )}
+          {avg?.videoFile && (
+            <span className="flex items-center gap-1 truncate max-w-[10rem]">
+              <Video className="h-3 w-3 text-slate-400" />
+              {avg.videoFile}
+            </span>
+          )}
         </div>
       </div>
     );
@@ -791,147 +784,38 @@ export default function SqliteViewerTab() {
                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100 text-orange-700 shadow-2xs">
                       <Calendar className="h-4 w-4" />
                     </div>
-                    <div>
-                      <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">
-                        {group.dateLabel}
-                      </h3>
-                    </div>
-                    <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
-                      {group.fileCount} {group.fileCount === 1 ? 'sensors.sqlite instance' : 'sensors.sqlite instances'}
+                    <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">
+                      {group.dateLabel}
+                    </h3>
+                    <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {group.fileCount} {group.fileCount === 1 ? 'recording' : 'hourly recordings'}
                     </span>
                   </div>
                 </div>
 
                 {/* Unified Day Card vs Grid of individual instances */}
                 {group.unifiedFile ? (
-                  <div className="space-y-4">
-                    {/* Unified Session Card (Shown as ONE Item with Averaged Sensor Data) */}
+                  <div className="space-y-3">
+                    {/* Unified Day Summary Card */}
                     <div
                       onClick={() => handleOpenDetailModal(group.unifiedFile!)}
-                      className="group relative cursor-pointer rounded-2xl border-2 border-orange-200/90 bg-gradient-to-br from-orange-50/30 via-white to-white p-5 shadow-xs transition-all duration-200 hover:border-orange-400 hover:shadow-md hover:shadow-orange-500/10"
+                      className="group relative cursor-pointer rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50/35 via-white to-white p-5 shadow-xs transition-all duration-200 hover:border-orange-400 hover:shadow-md hover:shadow-orange-500/10"
                     >
-                      {/* Instance Header */}
-                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-orange-100/80 pb-3.5">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-md bg-orange-600 px-2 py-0.5 font-mono text-[11px] font-bold text-white shadow-2xs">
-                              sensors.sqlite
-                            </span>
-                            <span className="text-xs font-extrabold text-slate-900">
-                              {group.unifiedFile.sessionTime || '7:00 AM – 5:00 PM'}
-                            </span>
-                            <span className="rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800 flex items-center gap-1">
-                              <Sparkles className="h-3 w-3 text-emerald-600" />
-                              {group.files.length > 1 ? `${group.files.length} Folders Unified (Averaged)` : 'Unified Telemetry'}
-                            </span>
-                            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                              {formatBytes(group.unifiedFile.size)}
-                            </span>
-                          </div>
-
-                          <p className="mt-1 text-[11px] font-mono text-slate-500 truncate" title={group.unifiedFile.sessionFolder || 'Paired recording folders'}>
-                            📁 {group.unifiedFile.sessionFolder || 'Paired recording folders'}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenDetailModal(group.unifiedFile!);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition group-hover:bg-orange-600 hover:shadow-md"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>{group.files.length > 1 ? 'Inspect Full Day' : 'Inspect'}</span>
-                        </button>
-                      </div>
-
-                      {/* Calculated Sensor Averages (Dashboard Aggregation) */}
-                      <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                        {/* Average Temperature */}
-                        <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-2.5 shadow-2xs">
-                          <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1">
-                            <Thermometer className="h-3 w-3" /> Avg Temp
+                      {/* Clean Header Row */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-100/80 pb-3.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-extrabold text-slate-900">
+                            {formatCleanTimeRange(group.unifiedFile.sessionTime)}
                           </span>
-                          <div className="mt-1 flex items-baseline justify-between">
-                            <span className="text-base font-extrabold text-slate-900">
-                              {group.unifiedFile.averages.avgTemperature !== null ? `${group.unifiedFile.averages.avgTemperature.toFixed(1)}°C` : '—'}
-                            </span>
-                            {group.unifiedFile.averages.minTemperature !== null && (
-                              <span className="text-[9px] font-mono text-slate-500">
-                                {group.unifiedFile.averages.minTemperature}°–{group.unifiedFile.averages.maxTemperature}°
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Average Humidity */}
-                        <div className="rounded-xl bg-sky-50/70 border border-sky-200/80 p-2.5 shadow-2xs">
-                          <span className="text-[9px] font-bold uppercase tracking-wider text-sky-700 flex items-center gap-1">
-                            <Droplets className="h-3 w-3" /> Avg Humidity
+                          <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                            Full Day Average
                           </span>
-                          <div className="mt-1 flex items-baseline justify-between">
-                            <span className="text-base font-extrabold text-slate-900">
-                              {group.unifiedFile.averages.avgHumidity !== null ? `${group.unifiedFile.averages.avgHumidity.toFixed(1)}%` : '—'}
-                            </span>
-                            {group.unifiedFile.averages.minHumidity !== null && (
-                              <span className="text-[9px] font-mono text-slate-500">
-                                {group.unifiedFile.averages.minHumidity}%–{group.unifiedFile.averages.maxHumidity}%
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Average Ammonia */}
-                        <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-2.5 shadow-2xs">
-                          <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
-                            <Wind className="h-3 w-3" /> Avg Ammonia
-                          </span>
-                          <div className="mt-1 flex items-baseline justify-between">
-                            <span className="text-sm font-extrabold text-slate-900 font-mono truncate" title={`${group.unifiedFile.averages.avgAmmoniaPpm} ppm`}>
-                              {group.unifiedFile.averages.avgAmmoniaPpm !== null ? `${group.unifiedFile.averages.avgAmmoniaPpm.toFixed(5)}` : '—'}
-                            </span>
-                            <span className="text-[9px] font-semibold text-slate-500">ppm</span>
-                          </div>
-                        </div>
-
-                        {/* Average Sound */}
-                        <div className="rounded-xl bg-purple-50/70 border border-purple-200/80 p-2.5 shadow-2xs">
-                          <span className="text-[9px] font-bold uppercase tracking-wider text-purple-700 flex items-center gap-1">
-                            <Radio className="h-3 w-3" /> Avg Sound
-                          </span>
-                          <div className="mt-1 flex items-baseline justify-between">
-                            <span className="text-base font-extrabold text-slate-900">
-                              {group.unifiedFile.averages.avgSoundDb !== null ? `${group.unifiedFile.averages.avgSoundDb.toFixed(1)} dB` : '—'}
-                            </span>
-                            {group.unifiedFile.averages.minSoundDb !== null && (
-                              <span className="text-[9px] font-mono text-slate-500">
-                                {group.unifiedFile.averages.minSoundDb}–{group.unifiedFile.averages.maxSoundDb}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Card Footer: Metadata & Inspect Prompt */}
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-slate-500 border-t border-orange-100/70">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span className="flex items-center gap-1 font-semibold text-slate-700">
-                            <Activity className="h-3 w-3 text-emerald-600" />
-                            {(group.unifiedFile.averages.totalReadings || 0).toLocaleString()} readings
-                          </span>
-                          <span className="flex items-center gap-1 text-slate-600">
-                            <Clock className="h-3 w-3 text-blue-500" />
-                            {formatDuration(group.unifiedFile.averages.durationSeconds)}
-                          </span>
-                          <span className="flex items-center gap-1 text-slate-600">
-                            <Video className="h-3 w-3 text-orange-500" />
-                            {group.files.length} paired {group.files.length === 1 ? 'video' : 'videos'} ({group.unifiedFile.sessionTime})
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500">
+                            {formatBytes(group.unifiedFile.size)}
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
                           {group.files.length > 1 && (
                             <button
                               type="button"
@@ -942,22 +826,132 @@ export default function SqliteViewerTab() {
                                   [group.dateKey]: !prev[group.dateKey],
                                 }));
                               }}
-                              className="text-xs font-semibold text-orange-600 hover:text-orange-700 underline underline-offset-2"
+                              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                                expandedDateGroups[group.dateKey]
+                                  ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700'
+                              }`}
                             >
-                              {expandedDateGroups[group.dateKey] ? `Hide ${group.files.length} hourly folders` : `View ${group.files.length} individual hourly folders`}
+                              <FolderOpen className="h-3.5 w-3.5 text-orange-500" />
+                              <span>Hourly Folders ({group.files.length})</span>
+                              {expandedDateGroups[group.dateKey] ? (
+                                <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                              )}
                             </button>
                           )}
-                          <span className="text-xs font-bold text-orange-600 group-hover:translate-x-0.5 transition-transform">
-                            Inspect Telemetry &amp; Chart →
-                          </span>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenDetailModal(group.unifiedFile!);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-orange-600"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>{group.files.length > 1 ? 'Inspect Full Day' : 'Inspect'}</span>
+                          </button>
                         </div>
+                      </div>
+
+                      {/* 4 Sensor Average Cards */}
+                      <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div className="rounded-xl bg-amber-50/60 border border-amber-200/70 px-3 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-amber-700 flex items-center gap-1">
+                            <Thermometer className="h-3 w-3" /> Temp
+                          </span>
+                          <p className="mt-1 text-base font-extrabold text-slate-900">
+                            {group.unifiedFile.averages.avgTemperature !== null ? `${group.unifiedFile.averages.avgTemperature.toFixed(1)}°C` : '—'}
+                          </p>
+                          {group.unifiedFile.averages.minTemperature !== null && (
+                            <p className="mt-0.5 text-[10px] font-mono text-slate-500">
+                              {group.unifiedFile.averages.minTemperature}°–{group.unifiedFile.averages.maxTemperature}°
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="rounded-xl bg-sky-50/60 border border-sky-200/70 px-3 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-sky-700 flex items-center gap-1">
+                            <Droplets className="h-3 w-3" /> Humidity
+                          </span>
+                          <p className="mt-1 text-base font-extrabold text-slate-900">
+                            {group.unifiedFile.averages.avgHumidity !== null ? `${group.unifiedFile.averages.avgHumidity.toFixed(1)}%` : '—'}
+                          </p>
+                          {group.unifiedFile.averages.minHumidity !== null && (
+                            <p className="mt-0.5 text-[10px] font-mono text-slate-500">
+                              {group.unifiedFile.averages.minHumidity}%–{group.unifiedFile.averages.maxHumidity}%
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="rounded-xl bg-emerald-50/60 border border-emerald-200/70 px-3 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 flex items-center gap-1">
+                            <Wind className="h-3 w-3" /> Ammonia
+                          </span>
+                          <p className="mt-1 text-base font-extrabold text-slate-900 font-mono truncate" title={`${group.unifiedFile.averages.avgAmmoniaPpm} ppm`}>
+                            {group.unifiedFile.averages.avgAmmoniaPpm !== null ? `${group.unifiedFile.averages.avgAmmoniaPpm.toFixed(5)}` : '—'}
+                          </p>
+                          <p className="mt-0.5 text-[10px] font-medium text-slate-500">ppm</p>
+                        </div>
+
+                        <div className="rounded-xl bg-purple-50/60 border border-purple-200/70 px-3 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-purple-700 flex items-center gap-1">
+                            <Radio className="h-3 w-3" /> Sound
+                          </span>
+                          <p className="mt-1 text-base font-extrabold text-slate-900">
+                            {group.unifiedFile.averages.avgSoundDb !== null ? `${group.unifiedFile.averages.avgSoundDb.toFixed(1)} dB` : '—'}
+                          </p>
+                          {group.unifiedFile.averages.minSoundDb !== null && (
+                            <p className="mt-0.5 text-[10px] font-mono text-slate-500">
+                              {group.unifiedFile.averages.minSoundDb}–{group.unifiedFile.averages.maxSoundDb} dB
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Minimal Metadata Footer */}
+                      <div className="mt-3 flex flex-wrap items-center gap-4 pt-2.5 text-[11px] text-slate-500 border-t border-orange-100/70">
+                        <span className="flex items-center gap-1 font-semibold text-slate-700">
+                          <Activity className="h-3 w-3 text-emerald-600" />
+                          {(group.unifiedFile.averages.totalReadings || 0).toLocaleString()} readings
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Clock className="h-3 w-3 text-blue-500" />
+                          {formatDuration(group.unifiedFile.averages.durationSeconds)}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Video className="h-3 w-3 text-orange-500" />
+                          {group.files.length} {group.files.length === 1 ? 'video' : 'videos'}
+                        </span>
                       </div>
                     </div>
 
-                    {/* Optional Expanded Individual Hourly Sessions */}
+                    {/* Expanded Hourly Recording Folders */}
                     {expandedDateGroups[group.dateKey] && (
-                      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 pt-2">
-                        {group.files.map((file, fileIdx) => renderFileCard(file, fileIdx))}
+                      <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <FolderOpen className="h-3.5 w-3.5 text-orange-500" />
+                            Hourly Recording Folders ({group.files.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedDateGroups((prev) => ({
+                                ...prev,
+                                [group.dateKey]: false,
+                              }))
+                            }
+                            className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                          >
+                            Collapse
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                          {group.files.map((file, fileIdx) => renderFileCard(file, fileIdx))}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1428,9 +1422,8 @@ export default function SqliteViewerTab() {
                                       <td className="whitespace-nowrap px-4 py-3">
                                         {nh3Val !== null && !isNaN(nh3Val) ? (
                                           <span
-                                            className={`font-mono font-semibold ${
-                                              nh3Val > 20 ? 'text-rose-600' : nh3Val > 10 ? 'text-amber-600' : 'text-slate-700'
-                                            }`}
+                                            className={`font-mono font-semibold ${nh3Val > 20 ? 'text-rose-600' : nh3Val > 10 ? 'text-amber-600' : 'text-slate-700'
+                                              }`}
                                           >
                                             {nh3Val.toFixed(5)} ppm
                                           </span>
