@@ -1495,7 +1495,7 @@ class ChickenSeeDesktop:
         self.queue_tree.tag_configure("processing", foreground=COLORS["amber_text"], font=("Segoe UI Semibold", 10))
         self.queue_tree.tag_configure("queued", foreground=COLORS["ink"])
         self.queue_tree.tag_configure("waiting", foreground=COLORS["ink_dim"])
-        self.queue_tree.tag_configure("cancelled", foreground=COLORS["muted"])
+        self.queue_tree.tag_configure("cancelled", foreground=COLORS["amber_text"])
         self.queue_tree.tag_configure("failed", foreground=COLORS["red_text"])
         self.queue_tree.tag_configure("completed", foreground=COLORS["green_text"])
         # Date-group header row style
@@ -2990,6 +2990,7 @@ class ChickenSeeDesktop:
         self._update_status_pills()
         if self._cached_queue_data is not None:
             self._render_queue_tree()
+        self._sync_reprocess_button_state()
 
     def _render_queue_tree(self) -> None:
         """Clear and repopulate the queue treeview respecting current date/status filters."""
@@ -2997,6 +2998,7 @@ class ChickenSeeDesktop:
         if not queue_data:
             return
 
+        prev_selection = list(self.queue_tree.selection())
         for item_id in self.queue_tree.get_children():
             self.queue_tree.delete(item_id)
         self._queue_items_by_iid = {}
@@ -3127,6 +3129,13 @@ class ChickenSeeDesktop:
                     ),
                     tags=(status.lower(),),
                 )
+
+        # Preserve row selection across periodic queue auto-refreshes so the user can
+        # reliably click "Reprocess selected" on a cancelled or failed video.
+        restored = [iid for iid in prev_selection if iid in self._queue_items_by_iid]
+        if restored:
+            self.queue_tree.selection_set(restored)
+        self._sync_reprocess_button_state()
 
 
     def _set_busy(self, busy: bool) -> None:
