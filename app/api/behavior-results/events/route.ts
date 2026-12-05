@@ -359,7 +359,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Download & parse in concurrent batches of 5 (reusing 2-min per-video cache)
-  const allEvents: BehaviorEventLogItem[] = [];
+  const perVideoEvents: BehaviorEventLogItem[][] = [];
   const BATCH_SIZE = 5;
   for (let i = 0; i < selectedEntries.length; i += BATCH_SIZE) {
     const batch = selectedEntries.slice(i, i + BATCH_SIZE);
@@ -397,22 +397,41 @@ export async function GET(req: NextRequest) {
       }),
     );
     for (const evs of batchResults) {
-      allEvents.push(...evs);
+      if (evs.length > 0) perVideoEvents.push(evs);
     }
   }
 
-  // Sort chronologically by date & time (matching screenshot order: oldest -> newest within range)
-  allEvents.sort((a, b) => a.timestampMs - b.timestampMs || a.birdShortId.localeCompare(b.birdShortId));
+  const totalEvents = perVideoEvents.reduce((sum, arr) => sum + arr.length, 0);
+  const MAX_RETURNED_EVENTS = 2400;
 
-  // Cap payload to 2,500 most salient events if multi-day is huge so JSON stays fast
-  const cappedEvents = allEvents.length > 2500 ? allEvents.slice(0, 2500) : allEvents;
+  // Distribute quota evenly across all loaded videos/dates so every selected date & hour is represented
+  const cappedEvents: BehaviorEventLogItem[] = [];
+  if (totalEvents <= MAX_RETURNED_EVENTS) {
+    for (const arr of perVideoEvents) cappedEvents.push(...arr);
+  } else {
+    const quotaPerVideo = Math.max(20, Math.floor(MAX_RETURNED_EVENTS / Math.max(1, perVideoEvents.length)));
+    for (const arr of perVideoEvents) {
+      if (arr.length <= quotaPerVideo) {
+        cappedEvents.push(...arr);
+      } else {
+        // Evenly stride across the full hour so the entire recording window is represented
+        const step = arr.length / quotaPerVideo;
+        for (let k = 0; k < quotaPerVideo; k++) {
+          cappedEvents.push(arr[Math.floor(k * step)]);
+        }
+      }
+    }
+  }
+
+  // Sort chronologically by date & time (matching oldest -> newest within range)
+  cappedEvents.sort((a, b) => a.timestampMs - b.timestampMs || a.birdShortId.localeCompare(b.birdShortId));
 
   const payload = {
     success: true as const,
     dates: targetDates,
     sampledVideos: selectedEntries.length,
     totalAvailableVideos: allEntries.length,
-    totalEvents: allEvents.length,
+    totalEvents,
     events: cappedEvents,
   };
 
