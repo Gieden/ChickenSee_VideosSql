@@ -239,41 +239,10 @@ export default function HourlyBehaviorLogsCard({
       {/* Top Bird Behavior Summary Block (No date sorter — synced with main filter) */}
       {!loading && !error && overallSummary && (
         <div className="space-y-4 border-b border-slate-100 pb-6">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 tracking-tight">
-                {selectedBirdName}
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-600">
-                {!overallSummary.hasSufficientData ? (
-                  <>
-                    Insufficient hourly coverage to evaluate normal vs. abnormal status (requires at least 2 consecutive hours in Morning 7 AM–12 PM and 2 consecutive hours in Afternoon 12 PM–5 PM).
-                  </>
-                ) : overallSummary.flaggedNames.length === 0 ? (
-                  <>All monitored behaviors (feeding, drinking, isolation, and movement) are within normal range.</>
-                ) : (
-                  <>
-                    {overallSummary.belowNames.length > 0 && (
-                      <>
-                        <span className="font-bold text-slate-800">
-                          {overallSummary.belowNames.join(' and ')}
-                        </span>{' '}
-                        {overallSummary.belowNames.length === 1 ? 'is' : 'are'} at or below baseline (P5).{' '}
-                      </>
-                    )}
-                    {overallSummary.aboveNames.length > 0 && (
-                      <>
-                        <span className="font-bold text-slate-800">
-                          {overallSummary.aboveNames.join(' and ')}
-                        </span>{' '}
-                        {overallSummary.aboveNames.length === 1 ? 'is' : 'are'} above baseline (P95).{' '}
-                      </>
-                    )}
-                    Other monitored behaviors are within normal range.
-                  </>
-                )}
-              </p>
-            </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <h3 className="text-base font-bold text-slate-900 tracking-tight">
+              {selectedBirdName}
+            </h3>
 
             {!overallSummary.hasSufficientData ? (
               <span className="inline-flex self-start items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 whitespace-nowrap">
@@ -412,10 +381,6 @@ export default function HourlyBehaviorLogsCard({
               )}
             </div>
           </div>
-
-          <p className="text-[11px] text-slate-500">
-            Thresholds ({overallSummary.threshold.shortId}): Feeding ≤ {overallSummary.threshold.feedingAtOrBelowPct.toFixed(3)}%, Drinking ≤ {overallSummary.threshold.drinkingAtOrBelowPct.toFixed(3)}%, Isolation &gt; {overallSummary.threshold.isolationAbovePct.toFixed(3)}%, Inactivity &gt; {overallSummary.threshold.inactivityAbovePct.toFixed(3)}%. Flagging requires 2 consecutive abnormal hours in Morning (7 AM–12 PM) and 2 consecutive abnormal hours in Afternoon (12 PM–5 PM).
-          </p>
         </div>
       )}
 

@@ -204,11 +204,6 @@ export default function PotentialStressReasonCard({
           </div>
         </div>
       )}
-
-      {/* Concise Note */}
-      <p className="text-[11px] text-slate-400">
-        Based on behavior thresholds and pen conditions — a sign to check, not a diagnosis.
-      </p>
     </div>
   );
 }
