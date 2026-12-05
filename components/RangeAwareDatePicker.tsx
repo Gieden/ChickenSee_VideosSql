@@ -258,7 +258,7 @@ interface SpecificDayCalendarModalProps {
 }
 
 /**
- * Centered calendar modal for picking a Specific Day directly from the Range Filter button.
+ * Floating calendar popover anchored right beneath the Specific Day button (no full-screen backdrop).
  */
 export function SpecificDayCalendarModal({
   open,
@@ -270,6 +270,7 @@ export function SpecificDayCalendarModal({
   maxSelectable = null,
   title = 'Select Specific Day',
 }: SpecificDayCalendarModalProps) {
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const [viewMonth, setViewMonth] = useState<string>(() =>
     value ? value.slice(0, 7) : monthKey(new Date().getFullYear(), new Date().getMonth()),
   );
@@ -294,11 +295,21 @@ export function SpecificDayCalendarModal({
 
   useEffect(() => {
     if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (popoverRef.current?.contains(target)) return;
+      if (target?.closest('[data-specific-day-trigger="true"]')) return;
+      onClose();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
+    document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   const grid = useMemo(
@@ -316,125 +327,112 @@ export function SpecificDayCalendarModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-      onClick={onClose}
+      ref={popoverRef}
       role="dialog"
-      aria-modal="true"
       aria-label={title}
+      className="absolute right-0 top-full z-50 mt-2 w-[20rem] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
     >
-      <div
-        className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-              <CalendarDays className="h-4 w-4" />
-            </span>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">{title}</h3>
-              <p className="text-[11px] text-slate-500">
-                Choose a recorded day to inspect
-              </p>
-            </div>
-          </div>
+      <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <div className="flex items-center gap-2">
+          <CalendarDays className="h-4 w-4 text-orange-600" />
+          <h3 className="text-xs font-bold text-slate-900">{title}</h3>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close calendar"
+          className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between pb-2">
+        <button
+          type="button"
+          disabled={!canGoPrev}
+          onClick={() => setViewMonth((current) => shiftMonthKey(current, -1))}
+          className="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+          aria-label="Previous month"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <span className="text-xs font-bold text-slate-800">{monthLabelFromKey(viewMonth)}</span>
+        <button
+          type="button"
+          disabled={!canGoNext}
+          onClick={() => setViewMonth((current) => shiftMonthKey(current, 1))}
+          className="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+          aria-label="Next month"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 pb-1">
+        {WEEKDAY_LETTERS.map((letter) => (
+          <span key={letter} className="py-1 text-center text-[10px] font-bold text-slate-400">
+            {letter}
+          </span>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-1">
+        {grid.days.map((day) => {
+          const isSelected = day.date === value;
+          const base = 'relative flex h-8 items-center justify-center rounded-lg text-[11px] font-semibold transition';
+          const style = isSelected
+            ? 'bg-orange-600 text-white shadow-sm font-bold'
+            : day.disabled
+              ? 'cursor-not-allowed text-slate-400/50'
+              : day.inMonth
+                ? 'text-slate-800 font-bold hover:bg-orange-50 hover:text-orange-700'
+                : 'text-slate-500 hover:bg-slate-50';
+          return (
+            <button
+              key={day.date}
+              type="button"
+              disabled={day.disabled}
+              onClick={() => onSelect(day.date)}
+              aria-label={
+                day.disabled
+                  ? `${formatLongDay(day.date)} — no telemetry recorded`
+                  : formatLongDay(day.date)
+              }
+              aria-current={isSelected ? 'date' : undefined}
+              title={day.disabled ? 'No telemetry recorded' : formatLongDay(day.date)}
+              className={`${base} ${style} ${day.isToday && !isSelected ? 'ring-1 ring-orange-300' : ''}`}
+            >
+              {day.dayOfMonth}
+              {day.hasRecords && !isSelected && (
+                <span className="absolute bottom-[3px] h-1 w-1 rounded-full bg-emerald-500" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[10px] text-slate-500">
+        <span className="flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          {recorded.size} recorded {recorded.size === 1 ? 'day' : 'days'}
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => latestRecorded && onSelect(latestRecorded)}
+            disabled={!latestRecorded}
+            className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 font-semibold text-orange-600 transition hover:bg-orange-50 disabled:opacity-40"
+          >
+            <RotateCcw className="h-3 w-3" /> Latest
+          </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close calendar"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg px-1.5 py-0.5 font-semibold text-slate-500 transition hover:bg-slate-100"
           >
-            <X className="h-4 w-4" />
+            Close
           </button>
-        </div>
-
-        <div className="mt-4 flex items-center justify-between pb-2">
-          <button
-            type="button"
-            disabled={!canGoPrev}
-            onClick={() => setViewMonth((current) => shiftMonthKey(current, -1))}
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
-            aria-label="Previous month"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="text-sm font-bold text-slate-800">{monthLabelFromKey(viewMonth)}</span>
-          <button
-            type="button"
-            disabled={!canGoNext}
-            onClick={() => setViewMonth((current) => shiftMonthKey(current, 1))}
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
-            aria-label="Next month"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-7 gap-1 pb-1">
-          {WEEKDAY_LETTERS.map((letter) => (
-            <span key={letter} className="py-1 text-center text-[11px] font-bold text-slate-400">
-              {letter}
-            </span>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7 gap-1">
-          {grid.days.map((day) => {
-            const isSelected = day.date === value;
-            const base = 'relative flex h-9 items-center justify-center rounded-xl text-xs font-semibold transition';
-            const style = isSelected
-              ? 'bg-orange-600 text-white shadow-sm font-bold'
-              : day.disabled
-                ? 'cursor-not-allowed text-slate-400/50'
-                : day.inMonth
-                  ? 'text-slate-800 font-bold hover:bg-orange-50 hover:text-orange-700'
-                  : 'text-slate-500 hover:bg-slate-50';
-            return (
-              <button
-                key={day.date}
-                type="button"
-                disabled={day.disabled}
-                onClick={() => onSelect(day.date)}
-                aria-label={
-                  day.disabled
-                    ? `${formatLongDay(day.date)} — no telemetry recorded`
-                    : formatLongDay(day.date)
-                }
-                aria-current={isSelected ? 'date' : undefined}
-                title={day.disabled ? 'No telemetry recorded' : formatLongDay(day.date)}
-                className={`${base} ${style} ${day.isToday && !isSelected ? 'ring-1 ring-orange-300' : ''}`}
-              >
-                {day.dayOfMonth}
-                {day.hasRecords && !isSelected && (
-                  <span className="absolute bottom-1 h-1 w-1 rounded-full bg-emerald-500" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            {recorded.size} recorded {recorded.size === 1 ? 'day' : 'days'}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => latestRecorded && onSelect(latestRecorded)}
-              disabled={!latestRecorded}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-orange-600 transition hover:bg-orange-50 disabled:opacity-40"
-            >
-              <RotateCcw className="h-3 w-3" /> Latest recorded
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg px-2.5 py-1 font-semibold text-slate-500 transition hover:bg-slate-100"
-            >
-              Cancel
-            </button>
-          </div>
         </div>
       </div>
     </div>

@@ -2000,21 +2000,37 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             >
               <Sparkles className="h-3.5 w-3.5" /> All Recorded Dates
             </button>
-            <button
-              type="button"
-              onClick={() => setSpecificDayModalOpen(true)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${dateFilterMode === 'single'
-                ? 'bg-orange-600 text-white shadow-sm'
-                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              <span>
-                {dateFilterMode === 'single' && singleDate
-                  ? `Specific Day · ${formatShortDay(singleDate)}`
-                  : 'Specific Day'}
-              </span>
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                data-specific-day-trigger="true"
+                onClick={() => setSpecificDayModalOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${dateFilterMode === 'single'
+                  ? 'bg-orange-600 text-white shadow-sm'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>
+                  {dateFilterMode === 'single' && singleDate
+                    ? `Specific Day · ${formatShortDay(singleDate)}`
+                    : 'Specific Day'}
+                </span>
+              </button>
+              <SpecificDayCalendarModal
+                open={specificDayModalOpen}
+                value={singleDate ?? latestRecorded}
+                onSelect={(date) => {
+                  setSingleDate(date);
+                  setDateFilterMode('single');
+                  setSpecificDayModalOpen(false);
+                }}
+                onClose={() => setSpecificDayModalOpen(false)}
+                selectableDates={recordedDates}
+                minSelectable={earliestRecorded}
+                maxSelectable={latestRecorded}
+              />
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -2031,21 +2047,6 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             </button>
           </div>
         </div>
-
-        {/* Specific Day Calendar Modal */}
-        <SpecificDayCalendarModal
-          open={specificDayModalOpen}
-          value={singleDate ?? latestRecorded}
-          onSelect={(date) => {
-            setSingleDate(date);
-            setDateFilterMode('single');
-            setSpecificDayModalOpen(false);
-          }}
-          onClose={() => setSpecificDayModalOpen(false)}
-          selectableDates={recordedDates}
-          minSelectable={earliestRecorded}
-          maxSelectable={latestRecorded}
-        />
 
         {dateFilterMode === 'range' && (
           <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3">
