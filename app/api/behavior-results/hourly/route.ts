@@ -9,7 +9,10 @@ import {
   resolveStrictBirdDef,
   SHORT_ID_TO_CANONICAL_LABEL,
 } from '@/lib/strict-identity-transfer';
-import { evaluateBirdBehaviors } from '@/lib/behavioral-thresholds';
+import {
+  evaluateBirdBehaviors,
+  hasConsecutiveMorningAndAfternoon,
+} from '@/lib/behavioral-thresholds';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -349,6 +352,7 @@ export async function GET(req: NextRequest) {
   };
   const hourBuckets = new Map<number, BucketState>();
   const dayBuckets = new Map<string, BucketState>();
+  const dayHourBuckets = new Map<string, Map<number, BucketState>>();
 
   const accumulateInto = (bucket: BucketState, birdId: string, br: Record<string, unknown>) => {
     const acc = bucket.birds.get(birdId) ?? {
@@ -411,9 +415,24 @@ export async function GET(req: NextRequest) {
     dayBuckets.set(item.date, dBucket);
     dBucket.videoCount += 1;
 
+    let perDayHours = dayHourBuckets.get(item.date);
+    if (!perDayHours) {
+      perDayHours = new Map<number, BucketState>();
+      dayHourBuckets.set(item.date, perDayHours);
+    }
+    const dhBucket = perDayHours.get(item.hour) ?? {
+      videoCount: 0,
+      hasValidData: false,
+      hasCorrupted: false,
+      birds: new Map<string, BirdAccum>(),
+    };
+    perDayHours.set(item.hour, dhBucket);
+    dhBucket.videoCount += 1;
+
     if (!item.rawText) {
       hBucket.hasCorrupted = true;
       dBucket.hasCorrupted = true;
+      dhBucket.hasCorrupted = true;
       continue;
     }
 
@@ -430,11 +449,13 @@ export async function GET(req: NextRequest) {
       if (birdRecords.length === 0 || (fl?.total_frames != null && totalFrames <= 0)) {
         hBucket.hasCorrupted = true;
         dBucket.hasCorrupted = true;
+        dhBucket.hasCorrupted = true;
         continue;
       }
 
       hBucket.hasValidData = true;
       dBucket.hasValidData = true;
+      dhBucket.hasValidData = true;
       const { trackToDesignated } = buildStrictIdentityTransferMap(fl);
       const resolveBirdId = (rawLbl: string, tid: number) => {
         const { def } = resolveStrictBirdDef(rawLbl, tid, trackToDesignated);
@@ -446,10 +467,12 @@ export async function GET(req: NextRequest) {
         const birdId = resolveBirdId(String(br.bird_label || ''), Number(br.track_id));
         accumulateInto(hBucket, birdId, br);
         accumulateInto(dBucket, birdId, br);
+        accumulateInto(dhBucket, birdId, br);
       }
     } catch {
       hBucket.hasCorrupted = true;
       dBucket.hasCorrupted = true;
+      dhBucket.hasCorrupted = true;
     }
   }
 
@@ -523,6 +546,9 @@ export async function GET(req: NextRequest) {
   }
 
   // Build ordered per-day average rows (one row per date in targetDates)
+  // Day-level abnormality flags strictly require:
+  //   2 consecutive flagged hourly videos in Morning (7 AM–12 PM, hrs 7–11)
+  //   AND 2 consecutive flagged hourly videos in Afternoon (12 PM–5 PM, hrs 12–17)
   const days: DailyBehaviorLogRow[] = targetDates.map((d) => {
     const bucket = dayBuckets.get(d);
     let integrity: 'intact' | 'corrupted' | 'unavailable' = 'unavailable';
@@ -531,6 +557,50 @@ export async function GET(req: NextRequest) {
       if (bucket.hasValidData) {
         integrity = 'intact';
         birdsObj = buildBirdsSummary(bucket);
+
+        // Compute per-hour flags for this exact date and enforce 2-consecutive AM + 2-consecutive PM rule
+        const perDayHours = dayHourBuckets.get(d);
+        const feedHoursByBird = new Map<string, Set<number>>();
+        const drinkHoursByBird = new Map<string, Set<number>>();
+        const isoHoursByBird = new Map<string, Set<number>>();
+        const locoHoursByBird = new Map<string, Set<number>>();
+
+        const addFlagHour = (map: Map<string, Set<number>>, birdId: string, hr: number) => {
+          let s = map.get(birdId);
+          if (!s) {
+            s = new Set<number>();
+            map.set(birdId, s);
+          }
+          s.add(hr);
+        };
+
+        if (perDayHours) {
+          for (const [hr, dhBucket] of Array.from(perDayHours.entries())) {
+            if (!dhBucket.hasValidData) continue;
+            const hrBirds = buildBirdsSummary(dhBucket);
+            for (const [bId, m] of Object.entries(hrBirds)) {
+              if (m.feedingBelowNormal) addFlagHour(feedHoursByBird, bId, hr);
+              if (m.drinkingBelowNormal) addFlagHour(drinkHoursByBird, bId, hr);
+              if (m.isolationAboveNormal) addFlagHour(isoHoursByBird, bId, hr);
+              if (m.reducedMovementAboveNormal) addFlagHour(locoHoursByBird, bId, hr);
+            }
+          }
+        }
+
+        for (const [bId, metrics] of Object.entries(birdsObj)) {
+          metrics.feedingBelowNormal = hasConsecutiveMorningAndAfternoon(
+            feedHoursByBird.get(bId) ?? new Set<number>(),
+          );
+          metrics.drinkingBelowNormal = hasConsecutiveMorningAndAfternoon(
+            drinkHoursByBird.get(bId) ?? new Set<number>(),
+          );
+          metrics.isolationAboveNormal = hasConsecutiveMorningAndAfternoon(
+            isoHoursByBird.get(bId) ?? new Set<number>(),
+          );
+          metrics.reducedMovementAboveNormal = hasConsecutiveMorningAndAfternoon(
+            locoHoursByBird.get(bId) ?? new Set<number>(),
+          );
+        }
       } else if (bucket.hasCorrupted) {
         integrity = 'corrupted';
       }

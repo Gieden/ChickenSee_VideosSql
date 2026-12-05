@@ -140,3 +140,28 @@ export function evaluateBirdBehaviors(
       reducedMovementAboveNormal,
   };
 }
+
+/**
+ * Day-level persistence rule for flagging a chicken as abnormal:
+ * Requires BOTH:
+ * - At least 2 consecutive flagged hourly videos (2 hrs) in Morning (7 AM–12 PM, hours 7–11), AND
+ * - At least 2 consecutive flagged hourly videos (2 hrs) in Afternoon (12 PM–5 PM, hours 12–17).
+ */
+export function hasConsecutiveMorningAndAfternoon(flaggedHours: Set<number>): boolean {
+  let hasMorningPair = false;
+  for (let h = 7; h <= 10; h++) {
+    if (flaggedHours.has(h) && flaggedHours.has(h + 1)) {
+      hasMorningPair = true;
+      break;
+    }
+  }
+  if (!hasMorningPair) return false;
+
+  for (let h = 12; h <= 16; h++) {
+    if (flaggedHours.has(h) && flaggedHours.has(h + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+

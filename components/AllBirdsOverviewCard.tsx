@@ -7,7 +7,6 @@ import type {
   HourlyBirdMetrics,
 } from '@/app/api/behavior-results/hourly/route';
 import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
-import { evaluateBirdBehaviors } from '@/lib/behavioral-thresholds';
 
 interface BirdRowMeta {
   id: string;
@@ -120,23 +119,13 @@ export default function AllBirdsOverviewCard({
         metricsList.reduce((s, item) => s + fn(item.m), 0) / metricsList.length;
       const round1 = (v: number) => Math.round(v * 10) / 10;
 
-      const totalValidS = metricsList.reduce((s, item) => s + (item.m.validObservationS || 0), 0);
-      const exactRatio = (secFn: (m: HourlyBirdMetrics) => number, pctFn: (m: HourlyBirdMetrics) => number) =>
-        totalValidS > 0
-          ? (metricsList.reduce((s, item) => s + secFn(item.m), 0) / totalValidS) * 100
-          : avgRaw(pctFn);
-
-      const feedingRaw = exactRatio((m) => m.feedingS, (m) => m.feedingPct);
-      const drinkingRaw = exactRatio((m) => m.drinkingS, (m) => m.drinkingPct);
-      const isolationRaw = exactRatio((m) => m.isolationS, (m) => m.isolationPct);
-      const reducedMovementRaw = exactRatio((m) => m.reducedMovementS, (m) => m.reducedMovementPct);
-
       const feedingPct = round1(avgRaw((m) => m.feedingPct));
       const drinkingPct = round1(avgRaw((m) => m.drinkingPct));
       const isolationPct = round1(avgRaw((m) => m.isolationPct));
       const reducedMovementPct = round1(avgRaw((m) => m.reducedMovementPct));
 
-      // Find the most prominent flagged day for this bird (using individual Table 4.3 P5/P95 thresholds)
+      // Flagging basis: a bird is flagged only if a day meets the 2-consecutive Morning (7 AM–12 PM)
+      // AND 2-consecutive Afternoon (12 PM–5 PM) abnormal-hour rule for at least one behavior.
       let bestFlaggedDate: string | null = null;
       let bestFlagScore = -1;
       for (const item of metricsList) {
@@ -158,14 +147,7 @@ export default function AllBirdsOverviewCard({
         }
       }
 
-      const overallEval = evaluateBirdBehaviors(bird.id, {
-        feedingPct: feedingRaw,
-        drinkingPct: drinkingRaw,
-        isolationPct: isolationRaw,
-        reducedMovementPct: reducedMovementRaw,
-      });
-
-      const needsCheck = overallEval.hasAnyFlag || bestFlaggedDate !== null;
+      const needsCheck = bestFlaggedDate !== null;
 
       return {
         ...bird,

@@ -8,7 +8,7 @@ import type {
   HourlyBirdMetrics,
 } from '@/app/api/behavior-results/hourly/route';
 import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
-import { evaluateBirdBehaviors } from '@/lib/behavioral-thresholds';
+import { getBirdBehavioralThreshold } from '@/lib/behavioral-thresholds';
 
 interface HourlyBehaviorLogsCardProps {
   selectedBirdId: string;
@@ -131,12 +131,6 @@ export default function HourlyBehaviorLogsCard({
     const avgInt = (fn: (m: HourlyBirdMetrics) => number) =>
       Math.round(activeMetrics.reduce((s, m) => s + fn(m), 0) / activeMetrics.length);
 
-    const totalValidS = activeMetrics.reduce((s, m) => s + (m.validObservationS || 0), 0);
-    const exactRatio = (secFn: (m: HourlyBirdMetrics) => number, pctFn: (m: HourlyBirdMetrics) => number) =>
-      totalValidS > 0
-        ? (activeMetrics.reduce((s, m) => s + secFn(m), 0) / totalValidS) * 100
-        : avgRaw(pctFn);
-
     const feedingPct = avg1((m) => m.feedingPct);
     const drinkingPct = avg1((m) => m.drinkingPct);
     const isolationPct = avg1((m) => m.isolationPct);
@@ -147,20 +141,29 @@ export default function HourlyBehaviorLogsCard({
     const isolationS = avgInt((m) => m.isolationS);
     const reducedMovementS = avgInt((m) => m.reducedMovementS);
 
-    // Evaluate against individual Table 4.3 P5/P95 thresholds using exact unrounded ratios
-    const evalRes = evaluateBirdBehaviors(selectedBirdId, {
-      feedingPct: exactRatio((m) => m.feedingS, (m) => m.feedingPct),
-      drinkingPct: exactRatio((m) => m.drinkingS, (m) => m.drinkingPct),
-      isolationPct: exactRatio((m) => m.isolationS, (m) => m.isolationPct),
-      reducedMovementPct: exactRatio((m) => m.reducedMovementS, (m) => m.reducedMovementPct),
-    });
+    // Day-level flagging basis: strictly requires 2 consecutive abnormal hours in Morning (7 AM–12 PM)
+    // AND 2 consecutive abnormal hours in Afternoon (12 PM–5 PM) on at least one day in the selected range.
+    const activeDayMetrics: HourlyBirdMetrics[] = [];
+    for (const d of dayRows) {
+      if (d.integrity !== 'intact') continue;
+      const dm =
+        d.birds[selectedBirdId] ||
+        (selectedBirdId === 'all_chicken' ? d.birds['all_chicken'] : undefined);
+      if (dm) activeDayMetrics.push(dm);
+    }
+
+    const feedingBelow = activeDayMetrics.some((m) => m.feedingBelowNormal);
+    const drinkingBelow = activeDayMetrics.some((m) => m.drinkingBelowNormal);
+    const isolationAbove = activeDayMetrics.some((m) => m.isolationAboveNormal);
+    const reducedMovementAbove = activeDayMetrics.some((m) => m.reducedMovementAboveNormal);
+    const threshold = getBirdBehavioralThreshold(selectedBirdId);
 
     const belowNames: string[] = [];
-    if (evalRes.feedingBelowNormal) belowNames.push('Feeding');
-    if (evalRes.drinkingBelowNormal) belowNames.push('Drinking');
+    if (feedingBelow) belowNames.push('Feeding');
+    if (drinkingBelow) belowNames.push('Drinking');
     const aboveNames: string[] = [];
-    if (evalRes.isolationAboveNormal) aboveNames.push('Isolation');
-    if (evalRes.reducedMovementAboveNormal) aboveNames.push('Reduced movement');
+    if (isolationAbove) aboveNames.push('Isolation');
+    if (reducedMovementAbove) aboveNames.push('Reduced movement');
     const flaggedNames = [...belowNames, ...aboveNames];
 
     return {
@@ -172,11 +175,11 @@ export default function HourlyBehaviorLogsCard({
       drinkingS,
       isolationS,
       reducedMovementS,
-      feedingBelow: evalRes.feedingBelowNormal,
-      drinkingBelow: evalRes.drinkingBelowNormal,
-      isolationAbove: evalRes.isolationAboveNormal,
-      reducedMovementAbove: evalRes.reducedMovementAboveNormal,
-      threshold: evalRes.threshold,
+      feedingBelow,
+      drinkingBelow,
+      isolationAbove,
+      reducedMovementAbove,
+      threshold,
       belowNames,
       aboveNames,
       flaggedNames,
@@ -398,7 +401,7 @@ export default function HourlyBehaviorLogsCard({
           </div>
 
           <p className="text-[11px] text-slate-500">
-            Thresholds ({overallSummary.threshold.shortId}): Feeding ≤ {overallSummary.threshold.feedingAtOrBelowPct.toFixed(3)}%, Drinking ≤ {overallSummary.threshold.drinkingAtOrBelowPct.toFixed(3)}%, Isolation &gt; {overallSummary.threshold.isolationAbovePct.toFixed(3)}%, Inactivity &gt; {overallSummary.threshold.inactivityAbovePct.toFixed(3)}%. Deviations are statistical signs to check, not a diagnosis.
+            Thresholds ({overallSummary.threshold.shortId}): Feeding ≤ {overallSummary.threshold.feedingAtOrBelowPct.toFixed(3)}%, Drinking ≤ {overallSummary.threshold.drinkingAtOrBelowPct.toFixed(3)}%, Isolation &gt; {overallSummary.threshold.isolationAbovePct.toFixed(3)}%, Inactivity &gt; {overallSummary.threshold.inactivityAbovePct.toFixed(3)}%. Flagging requires 2 consecutive abnormal hours in Morning (7 AM–12 PM) and 2 consecutive abnormal hours in Afternoon (12 PM–5 PM).
           </p>
         </div>
       )}
