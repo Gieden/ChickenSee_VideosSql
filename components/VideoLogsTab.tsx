@@ -47,6 +47,16 @@ function formatHourOption(h: number): string {
   return `${fmt(h)} – ${fmt((h + 1) % 24)}`;
 }
 
+function formatCompactHourSlot(h: number): string {
+  const startH = h % 12 === 0 ? 12 : h % 12;
+  const endHour24 = (h + 1) % 24;
+  const endH = endHour24 % 12 === 0 ? 12 : endHour24 % 12;
+  const startP = h >= 12 ? 'PM' : 'AM';
+  const endP = endHour24 >= 12 ? 'PM' : 'AM';
+  if (startP === endP) return `${startH}-${endH} ${endP}`;
+  return `${startH} ${startP}-${endH} ${endP}`;
+}
+
 export default function VideoLogsTab() {
   const [videos, setVideos] = useState<VideoLogEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -64,6 +74,7 @@ export default function VideoLogsTab() {
     subtitle: string;
     date: string;
     videoCount: number;
+    hourSlots?: { hour: number; label: string; count: number }[];
   } | null>(null);
   const [summaryRows, setSummaryRows] = useState<ObservationWindowRow[]>([]);
   const [summaryLoading, setSummaryLoading] = useState<boolean>(false);
@@ -161,15 +172,31 @@ export default function VideoLogsTab() {
     } finally {
       setSummaryLoading(false);
     }
-  }, []);
+  }, [videos]);
 
-  const handleOpenDaySummary = useCallback(async (dateKey: string, entries: VideoLogEntry[]) => {
+  const handleOpenDaySummary = useCallback(async (dateKey: string, fallbackEntries: VideoLogEntry[]) => {
+    // Always use all recorded videos for this date so the header hour indicators match the full-day API query
+    const dayEntries = videos.filter((v) => v.date === dateKey);
+    const effectiveEntries = dayEntries.length > 0 ? dayEntries : fallbackEntries;
+    const hourCounts = new Map<number, number>();
+    for (const v of effectiveEntries) {
+      hourCounts.set(v.hour, (hourCounts.get(v.hour) || 0) + 1);
+    }
+    const hourSlots = Array.from(hourCounts.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([hour, count]) => ({
+        hour,
+        label: formatCompactHourSlot(hour),
+        count,
+      }));
+
     setModalTarget({
       mode: 'day',
       title: `Full Day Summary — ${formatDateHeading(dateKey)}`,
-      subtitle: `${entries.length} processed ${entries.length === 1 ? 'video' : 'videos'} combined`,
+      subtitle: `${effectiveEntries.length} processed ${effectiveEntries.length === 1 ? 'video' : 'videos'} combined`,
       date: dateKey,
-      videoCount: entries.length,
+      videoCount: effectiveEntries.length,
+      hourSlots,
     });
     setSummaryError(null);
 
@@ -206,7 +233,7 @@ export default function VideoLogsTab() {
         if (!existing) {
           byBird.set(key, {
             ...r,
-            video: `${entries.length} videos`,
+            video: `${effectiveEntries.length} videos`,
             window_duration_s: Number(r.window_duration_s) || 0,
             valid_observation_duration_s: Number(r.valid_observation_duration_s) || 0,
             occluded_duration_s: Number(r.occluded_duration_s) || 0,
@@ -237,7 +264,7 @@ export default function VideoLogsTab() {
     } finally {
       setSummaryLoading(false);
     }
-  }, []);
+  }, [videos]);
 
   const availableDates = useMemo(() => {
     const counts = new Map<string, number>();
@@ -641,6 +668,27 @@ export default function VideoLogsTab() {
                     </span>
                   )}
                 </div>
+                {modalTarget.mode === 'day' && modalTarget.hourSlots && modalTarget.hourSlots.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-0.5">
+                      <Clock className="h-3 w-3 text-orange-500" />
+                      Hours included:
+                    </span>
+                    {modalTarget.hourSlots.map((slot) => (
+                      <span
+                        key={slot.hour}
+                        className="inline-flex items-center gap-1 rounded-md border border-orange-200/80 bg-orange-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-orange-800"
+                      >
+                        {slot.label}
+                        {slot.count > 1 && (
+                          <span className="text-[10px] font-bold text-orange-600">
+                            ×{slot.count}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <button
