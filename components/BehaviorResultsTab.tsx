@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 
 import RangeAwareDatePicker from '@/components/RangeAwareDatePicker';
+import HourlyBehaviorLogsCard from '@/components/HourlyBehaviorLogsCard';
 import {
   IsoDate,
   addDays,
@@ -2212,9 +2213,21 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         </div>
       )}
 
-      {/* ──────────────────────── 2. DUAL-AXIS CHART & EVIDENCE (DETAILED RESULTS TAB) ──────────────────────── */}
+      {/* ──────────────────────── 2. HOURLY BEHAVIOR LOGS + DUAL-AXIS CHART (DETAILED RESULTS TAB) ──────────────────────── */}
       {viewMode === 'detailed' && (
         <div className="space-y-6">
+          <HourlyBehaviorLogsCard
+            selectedBirdId={selectedBird.id}
+            selectedBirdName={selectedBird.name}
+            availableDates={recordedDates}
+            preferredDate={
+              dateFilterMode === 'single' && singleDate
+                ? singleDate
+                : dateFilterMode === 'range' && rangeEnd
+                  ? rangeEnd
+                  : latestRecorded
+            }
+          />
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
             {/* Detail Header Row with Status Badge */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
