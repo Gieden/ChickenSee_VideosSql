@@ -193,7 +193,7 @@ export default function HourlyBehaviorLogsCard({
     metrics: HourlyBirdMetrics | undefined,
     pctKey: 'feedingPct' | 'drinkingPct' | 'isolationPct' | 'reducedMovementPct',
     secKey: 'feedingS' | 'drinkingS' | 'isolationS' | 'reducedMovementS',
-    flagState?: 'above' | 'below' | null,
+    _flagState?: 'above' | 'below' | null,
   ) => {
     if (!metrics) {
       return <span className="text-slate-400">—</span>;
@@ -202,21 +202,7 @@ export default function HourlyBehaviorLogsCard({
       unitMode === 'percent'
         ? `${metrics[pctKey].toFixed(1)} %`
         : formatDurationCompact(metrics[secKey]);
-    return (
-      <span className="inline-flex flex-wrap items-center gap-2">
-        <span className="font-medium text-slate-800 tabular-nums">{text}</span>
-        {flagState === 'above' && (
-          <span className="inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-            Above normal
-          </span>
-        )}
-        {flagState === 'below' && (
-          <span className="inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-            Below normal
-          </span>
-        )}
-      </span>
-    );
+    return <span className="font-medium text-slate-800 tabular-nums">{text}</span>;
   };
 
   const renderIntegrityBadge = (integrity: 'intact' | 'corrupted' | 'unavailable', videoCount?: number) => {
