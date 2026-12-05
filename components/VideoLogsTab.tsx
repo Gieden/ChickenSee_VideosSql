@@ -558,13 +558,10 @@ export default function VideoLogsTab() {
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
-                  <table className="w-full min-w-[880px] border-collapse text-left text-xs">
+                  <table className="w-full min-w-[640px] border-collapse text-left text-xs">
                     <thead>
                       <tr className="bg-amber-700 text-[11px] font-bold text-white">
-                        <th className="py-3 px-4">video</th>
                         <th className="py-3 px-4">chicken_id</th>
-                        <th className="py-3 px-4">window_start</th>
-                        <th className="py-3 px-4">window_end</th>
                         <th className="py-3 px-4 text-right">window_duration_s</th>
                         <th className="py-3 px-4 text-right">valid_observation_duration_s</th>
                         <th className="py-3 px-4 text-right">occluded_duration_s</th>
@@ -575,9 +572,6 @@ export default function VideoLogsTab() {
                     <tbody className="divide-y divide-slate-100 bg-white">
                       {summaryRows.map((row, idx) => (
                         <tr key={`${row.shortId}-${row.window_start}-${idx}`} className="hover:bg-orange-50/30">
-                          <td className="py-3 px-4 font-mono text-[11px] text-slate-700 max-w-[14rem] break-all">
-                            {row.video}
-                          </td>
                           <td className="py-3 px-4 whitespace-nowrap">
                             <span className="inline-flex items-center gap-2">
                               <span
@@ -587,12 +581,6 @@ export default function VideoLogsTab() {
                               <span className="font-bold text-slate-900">{row.shortId}</span>
                               <span className="font-mono text-[11px] text-slate-400">({row.chId})</span>
                             </span>
-                          </td>
-                          <td className="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                            {row.window_start}
-                          </td>
-                          <td className="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                            {row.window_end}
                           </td>
                           <td className="py-3 px-4 text-right font-mono text-slate-700 tabular-nums">
                             {row.window_duration_s}
