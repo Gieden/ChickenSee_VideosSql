@@ -266,7 +266,7 @@ export function buildPotentialStressAnalysis(params: {
     return {
       hasPotentialStress: false,
       reasons: [],
-      summaryText: `Insufficient hourly coverage to determine whether ${birdName} might be showing potential stress-related behavior.`,
+      summaryText: `Not enough hourly data to assess ${birdName}.`,
     };
   }
 
@@ -390,14 +390,14 @@ export function buildPotentialStressAnalysis(params: {
     return {
       hasPotentialStress: false,
       reasons: [],
-      summaryText: `All monitored behaviors for ${birdName} are within normal range; no potential stress-related behavior is indicated.`,
+      summaryText: `${birdName} shows no signs of potential stress-related behavior.`,
     };
   }
 
   return {
     hasPotentialStress: true,
     reasons,
-    summaryText: `${birdName} might be experiencing Potential Stress-Related Behavior based on the flagged behavior(s) and environmental–behavior correlational analysis.`,
+    summaryText: `${birdName} might be showing potential stress-related behavior.`,
   };
 }
 
