@@ -110,8 +110,9 @@ function round1(val: number): number {
   return Math.round(Math.max(0, Math.min(100, val)) * 10) / 10;
 }
 
-function finalizeBirdAccum(acc: BirdAccum): HourlyBirdMetrics {
+function finalizeBirdAccum(acc: BirdAccum, dayDivisor = 1): HourlyBirdMetrics {
   const denom = acc.validObsS > 0 ? acc.validObsS : acc.windowS > 0 ? acc.windowS : 3600;
+  const safeDiv = Math.max(1, dayDivisor);
   const avgOrRatio = (vals: number[], seconds: number) => {
     if (acc.validObsS > 0) return round1((seconds / denom) * 100);
     if (vals.length > 0) return round1(vals.reduce((a, b) => a + b, 0) / vals.length);
@@ -125,16 +126,16 @@ function finalizeBirdAccum(acc: BirdAccum): HourlyBirdMetrics {
 
   return {
     feedingPct,
-    feedingS: Math.round(acc.feedingS),
+    feedingS: Math.round(acc.feedingS / safeDiv),
     drinkingPct,
-    drinkingS: Math.round(acc.drinkingS),
+    drinkingS: Math.round(acc.drinkingS / safeDiv),
     isolationPct,
-    isolationS: Math.round(acc.isolationS),
+    isolationS: Math.round(acc.isolationS / safeDiv),
     isolationAboveNormal: isolationPct >= 25.0 || acc.isoFlag > 0,
     reducedMovementPct,
-    reducedMovementS: Math.round(acc.inactivityS),
+    reducedMovementS: Math.round(acc.inactivityS / safeDiv),
     reducedMovementAboveNormal: reducedMovementPct >= 40.0 || acc.locoFlag > 0,
-    validObservationS: Math.round(acc.validObsS),
+    validObservationS: Math.round(acc.validObsS / safeDiv),
   };
 }
 
@@ -145,19 +146,30 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url);
-  const dateParam = (searchParams.get('date') || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-    return NextResponse.json({ error: 'Invalid or missing date (YYYY-MM-DD)' }, { status: 400 });
-  }
+  const rawDates = (searchParams.get('dates') || searchParams.get('date') || '').trim();
+  const targetDates = Array.from(
+    new Set(
+      rawDates
+        .split(',')
+        .map((d) => d.trim())
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)),
+    ),
+  ).sort();
 
-  // Discover all official recordings for this specific date (preferring tiny behavior_summary sidecars)
+  if (targetDates.length === 0) {
+    return NextResponse.json({ error: 'Invalid or missing date/dates (YYYY-MM-DD)' }, { status: 400 });
+  }
+  const targetDateSet = new Set(targetDates);
+
+  // Discover all official recordings for the requested date(s) (preferring tiny behavior_summary sidecars)
   const sources = new Map<string, { hour: number; localPath?: string; summaryCloudKey?: string; frameLogCloudKey?: string }>();
 
-  const parseHourFromVid = (vid: string): number | null => {
-    const m = vid.match(/rec_\d{4}-\d{2}-\d{2}_(\d{2})-\d{2}-\d{2}_\d+_video\.mp4/i);
+  const parseDateAndHourFromVid = (vid: string): { date: string; hour: number } | null => {
+    const m = vid.match(/rec_(\d{4}-\d{2}-\d{2})_(\d{2})-\d{2}-\d{2}_\d+_video\.mp4/i);
     if (!m) return null;
-    const h = Number.parseInt(m[1], 10);
-    return Number.isInteger(h) && h >= 0 && h < 24 ? h : null;
+    const h = Number.parseInt(m[2], 10);
+    if (!Number.isInteger(h) || h < 0 || h >= 24) return null;
+    return { date: m[1], hour: h };
   };
 
   // 1. Local frame_logs
@@ -165,22 +177,24 @@ export async function GET(req: NextRequest) {
   if (fs.existsSync(localFlDir)) {
     try {
       for (const fname of fs.readdirSync(localFlDir)) {
-        if (!fname.includes(dateParam) || !fname.endsWith('.json')) continue;
+        if (!fname.endsWith('.json')) continue;
         const vid = fname.replace(/^frame_log_/i, '').replace(/\.json$/i, '');
         if (!extractOfficialSessionFolder(vid)) continue;
-        const hr = parseHourFromVid(vid);
-        if (hr === null) continue;
-        sources.set(vid, { hour: hr, localPath: path.join(localFlDir, fname) });
+        const parsed = parseDateAndHourFromVid(vid);
+        if (!parsed || !targetDateSet.has(parsed.date)) continue;
+        sources.set(vid, { hour: parsed.hour, localPath: path.join(localFlDir, fname) });
       }
     } catch {}
   }
 
-  // 2. Cloud behavior_summary_* and frame_log_* for this date
+  // 2. Cloud behavior_summary_* and frame_log_* for the requested date(s)
   try {
+    const isSingleDate = targetDates.length === 1;
+    const single = targetDates[0];
     const [sumFiles, flFiles, directRecFiles] = await Promise.all([
-      listStorageFiles('results', `behavior_summary_rec_${dateParam}`),
-      listStorageFiles('results', `frame_log_rec_${dateParam}`),
-      listStorageFiles('results', `rec_${dateParam}`),
+      listStorageFiles('results', isSingleDate ? `behavior_summary_rec_${single}` : 'behavior_summary_rec_'),
+      listStorageFiles('results', isSingleDate ? `frame_log_rec_${single}` : 'frame_log_rec_'),
+      listStorageFiles('results', isSingleDate ? `rec_${single}` : 'rec_'),
     ]);
 
     for (const cf of sumFiles) {
@@ -188,10 +202,10 @@ export async function GET(req: NextRequest) {
       if (!base.startsWith('behavior_summary_') || !base.endsWith('.json')) continue;
       const vid = base.slice('behavior_summary_'.length, -'.json'.length);
       if (!extractOfficialSessionFolder(vid)) continue;
-      const hr = parseHourFromVid(vid);
-      if (hr === null) continue;
+      const parsed = parseDateAndHourFromVid(vid);
+      if (!parsed || !targetDateSet.has(parsed.date)) continue;
       const prev = sources.get(vid);
-      sources.set(vid, { ...prev, hour: hr, summaryCloudKey: cf.storagePath || `results/${base}` });
+      sources.set(vid, { ...prev, hour: parsed.hour, summaryCloudKey: cf.storagePath || `results/${base}` });
     }
 
     for (const cf of flFiles) {
@@ -199,10 +213,10 @@ export async function GET(req: NextRequest) {
       if (!base.startsWith('frame_log_') || !base.endsWith('.json')) continue;
       const vid = base.slice('frame_log_'.length, -'.json'.length);
       if (!extractOfficialSessionFolder(vid)) continue;
-      const hr = parseHourFromVid(vid);
-      if (hr === null) continue;
+      const parsed = parseDateAndHourFromVid(vid);
+      if (!parsed || !targetDateSet.has(parsed.date)) continue;
       const prev = sources.get(vid);
-      sources.set(vid, { ...prev, hour: hr, frameLogCloudKey: cf.storagePath || `results/${base}` });
+      sources.set(vid, { ...prev, hour: parsed.hour, frameLogCloudKey: cf.storagePath || `results/${base}` });
     }
 
     for (const cf of directRecFiles) {
@@ -210,40 +224,45 @@ export async function GET(req: NextRequest) {
       if (!base.endsWith('.mp4.json') || base.endsWith('_results.json')) continue;
       const vid = base.slice(0, -'.json'.length);
       if (!extractOfficialSessionFolder(vid)) continue;
-      const hr = parseHourFromVid(vid);
-      if (hr === null) continue;
+      const parsed = parseDateAndHourFromVid(vid);
+      if (!parsed || !targetDateSet.has(parsed.date)) continue;
       const prev = sources.get(vid);
       if (!prev?.frameLogCloudKey) {
-        sources.set(vid, { ...prev, hour: hr, frameLogCloudKey: cf.storagePath || `results/${base}` });
+        sources.set(vid, { ...prev, hour: parsed.hour, frameLogCloudKey: cf.storagePath || `results/${base}` });
       }
     }
   } catch (err) {
-    console.warn(`[behavior-results/hourly] Cloud listing failed for ${dateParam}:`, err);
+    console.warn(`[behavior-results/hourly] Cloud listing failed:`, err);
   }
 
-  // Download all summaries for this date in parallel
+  // Download summaries in parallel batches of 12
   const entries = Array.from(sources.entries());
-  const downloaded = await Promise.all(
-    entries.map(async ([vid, meta]) => {
-      let rawText: string | null = null;
-      if (meta.localPath && fs.existsSync(meta.localPath)) {
-        try {
-          rawText = fs.readFileSync(meta.localPath, 'utf-8');
-        } catch {}
-      }
-      if (!rawText && meta.summaryCloudKey) {
-        try {
-          rawText = await (await downloadStorageFile(meta.summaryCloudKey)).text();
-        } catch {}
-      }
-      if (!rawText && meta.frameLogCloudKey) {
-        try {
-          rawText = await (await downloadStorageFile(meta.frameLogCloudKey)).text();
-        } catch {}
-      }
-      return { vid, hour: meta.hour, rawText };
-    }),
-  );
+  const downloaded: Array<{ vid: string; hour: number; rawText: string | null }> = [];
+  for (let i = 0; i < entries.length; i += 12) {
+    const batch = entries.slice(i, i + 12);
+    const batchRes = await Promise.all(
+      batch.map(async ([vid, meta]) => {
+        let rawText: string | null = null;
+        if (meta.localPath && fs.existsSync(meta.localPath)) {
+          try {
+            rawText = fs.readFileSync(meta.localPath, 'utf-8');
+          } catch {}
+        }
+        if (!rawText && meta.summaryCloudKey) {
+          try {
+            rawText = await (await downloadStorageFile(meta.summaryCloudKey)).text();
+          } catch {}
+        }
+        if (!rawText && meta.frameLogCloudKey) {
+          try {
+            rawText = await (await downloadStorageFile(meta.frameLogCloudKey)).text();
+          } catch {}
+        }
+        return { vid, hour: meta.hour, rawText };
+      }),
+    );
+    downloaded.push(...batchRes);
+  }
 
   // Aggregate per hour (7..17) and per bird
   const hourBuckets = new Map<
@@ -353,7 +372,7 @@ export async function GET(req: NextRequest) {
         integrity = 'intact';
         const designatedMetrics: HourlyBirdMetrics[] = [];
         for (const [birdId, acc] of Array.from(bucket.birds.entries())) {
-          const m = finalizeBirdAccum(acc);
+          const m = finalizeBirdAccum(acc, Math.max(1, bucket.videoCount));
           birdsObj[birdId] = m;
           if ((DESIGNATED_BIRD_IDS as readonly string[]).includes(birdId)) {
             designatedMetrics.push(m);
@@ -400,7 +419,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       success: true,
-      date: dateParam,
+      dates: targetDates,
       hours,
     },
     {

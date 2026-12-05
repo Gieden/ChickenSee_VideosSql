@@ -2214,13 +2214,15 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           <HourlyBehaviorLogsCard
             selectedBirdId={selectedBird.id}
             selectedBirdName={selectedBird.name}
-            availableDates={recordedDates}
-            preferredDate={
+            activeDates={Array.from(new Set(filteredIntervals.map((iv) => iv.date))).sort()}
+            activeRangeDescription={
               dateFilterMode === 'single' && singleDate
-                ? singleDate
-                : dateFilterMode === 'range' && rangeEnd
-                  ? rangeEnd
-                  : latestRecorded
+                ? formatLongDay(singleDate)
+                : dateFilterMode === 'range' && rangeStart && rangeEnd
+                  ? formatRange(rangeStart, rangeEnd)
+                  : recordedDates.length > 0
+                    ? `All recorded dates (${formatRange(earliestRecorded, latestRecorded)})`
+                    : undefined
             }
           />
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
@@ -2333,11 +2335,10 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
                       key={btn.key}
                       type="button"
                       onClick={() => setEnvChartFilter(btn.key)}
-                      className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                        active
-                          ? 'border-orange-200 bg-orange-50/90 text-slate-900 shadow-2xs'
-                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                      }`}
+                      className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${active
+                        ? 'border-orange-200 bg-orange-50/90 text-slate-900 shadow-2xs'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
                     >
                       {btn.label}
                     </button>
