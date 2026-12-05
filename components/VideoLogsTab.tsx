@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Calendar,
   CheckCircle2,
   ChevronDown,
@@ -380,6 +381,27 @@ export default function VideoLogsTab() {
     return Array.from(groups.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [filteredVideos]);
 
+  // Basis for Complete vs Incomplete: full 7:00 AM – 5:00 PM daytime coverage (10 hourly slots: hours 7..16)
+  const dayCompletenessByDate = useMemo(() => {
+    const map = new Map<string, { coveredCount: number; isComplete: boolean }>();
+    const hoursByDate = new Map<string, Set<number>>();
+    for (const v of videos) {
+      let set = hoursByDate.get(v.date);
+      if (!set) {
+        set = new Set<number>();
+        hoursByDate.set(v.date, set);
+      }
+      if (v.hour >= 7 && v.hour <= 16) {
+        set.add(v.hour);
+      }
+    }
+    for (const [date, set] of Array.from(hoursByDate.entries())) {
+      const coveredCount = set.size;
+      map.set(date, { coveredCount, isComplete: coveredCount === 10 });
+    }
+    return map;
+  }, [videos]);
+
   const allCollapsed = useMemo(
     () => groupedByDate.length > 0 && groupedByDate.every(([d]) => collapsedDates[d]),
     [groupedByDate, collapsedDates],
@@ -607,10 +629,29 @@ export default function VideoLogsTab() {
                     </div>
 
                     <div className="flex items-center gap-3 text-[11px]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {entries.length} done
-                      </span>
+                      {(() => {
+                        const status = dayCompletenessByDate.get(dateKey) || {
+                          coveredCount: 0,
+                          isComplete: false,
+                        };
+                        return status.isComplete ? (
+                          <span
+                            title="All 10 daytime hourly slots (7:00 AM – 5:00 PM) recorded"
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Complete</span>
+                          </span>
+                        ) : (
+                          <span
+                            title={`${status.coveredCount}/10 daytime hourly slots (7:00 AM – 5:00 PM) recorded`}
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
+                            <span>Incomplete ({status.coveredCount}/10 hrs)</span>
+                          </span>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={(e) => {
