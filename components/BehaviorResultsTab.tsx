@@ -584,7 +584,6 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
   >({});
   const [dayCoverageByDate, setDayCoverageByDate] = useState<Record<string, DayDetectionCoverage>>({});
   const [videosByDate, setVideosByDate] = useState<Record<string, ProcessedVideoEntry[]>>({});
-  const [showIncludedVideos, setShowIncludedVideos] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -2073,105 +2072,6 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             </div>
           </div>
         </div>
-
-        {/* Collapsible Included Processed Videos Verification Container */}
-        {(() => {
-          const activeDates = consolidatedChartIntervals.map((i) => i.date);
-          const groupedVideos = activeDates
-            .map((d) => ({
-              date: d,
-              videos: videosByDate[d] || [],
-              coverage: dayCoverageByDate[d] || null,
-            }))
-            .filter((g) => g.videos.length > 0);
-          const totalIncludedVideos = groupedVideos.reduce((sum, g) => sum + g.videos.length, 0);
-
-          if (activeDates.length === 0 && !isLoading) return null;
-
-          return (
-            <div className="mt-4 border-t border-slate-100 pt-3">
-              <button
-                type="button"
-                onClick={() => setShowIncludedVideos((prev) => !prev)}
-                className="flex w-full items-center justify-between rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-left text-xs transition hover:border-orange-300 hover:bg-orange-50/40"
-              >
-                <span className="flex flex-wrap items-center gap-2">
-                  <Film className="h-4 w-4 text-orange-600 shrink-0" />
-                  <span className="font-bold text-slate-800">
-                    Included Processed Videos
-                  </span>
-                  <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-800">
-                    {totalIncludedVideos} {totalIncludedVideos === 1 ? 'video' : 'videos'}
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    ({dateRangeLabel})
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-                  <span>{showIncludedVideos ? 'Hide list' : 'View / verify'}</span>
-                  <ChevronDown
-                    className={`h-4 w-4 text-slate-400 transition-transform ${showIncludedVideos ? 'rotate-180' : ''}`}
-                  />
-                </span>
-              </button>
-
-              {showIncludedVideos && (
-                <div className="mt-2.5 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-                  {groupedVideos.length === 0 ? (
-                    <div className="px-4 py-5 text-center text-xs text-slate-400">
-                      {isLoading
-                        ? 'Fetching processed video list…'
-                        : 'No processed video filenames recorded for this date selection.'}
-                    </div>
-                  ) : (
-                    groupedVideos.map((group) => (
-                      <div key={group.date} className="p-3">
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-slate-800">
-                            {formatLongDay(group.date)}{' '}
-                            <span className="font-normal text-slate-400">
-                              · {group.videos.length} {group.videos.length === 1 ? 'video' : 'videos'}
-                            </span>
-                          </span>
-                          {group.coverage && (
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${group.coverage.isFullDayComplete
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                : 'border-amber-200 bg-amber-50 text-amber-800'
-                                }`}
-                            >
-                              {group.coverage.isFullDayComplete
-                                ? '7:00 AM – 5:00 PM Complete'
-                                : `${group.coverage.daytimeHoursCount}/10 daytime hrs (${group.coverage.coverageLabel})`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-                          {group.videos.map((v, idx) => (
-                            <div
-                              key={`${group.date}_${v.video}_${idx}`}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/60 px-2.5 py-1.5 text-[11px]"
-                            >
-                              <span className="truncate font-mono font-semibold text-slate-800" title={v.video}>
-                                {v.video}
-                              </span>
-                              <span className="flex shrink-0 items-center gap-1.5">
-                                <span className="font-mono text-[10px] text-slate-500">{v.timeLabel}</span>
-                                <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600">
-                                  {v.source}
-                                </span>
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })()}
       </div>
 
       {/* All Birds Overview Table — First Content Below Telemetry & Behavior Range Filter (Overview Tab) */}
