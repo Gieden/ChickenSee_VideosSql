@@ -7,6 +7,8 @@ import type {
   HourlyBirdMetrics,
 } from '@/app/api/behavior-results/hourly/route';
 import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
+import { buildPotentialStressAnalysis } from '@/lib/behavioral-thresholds';
+import type { SensorFallbackReading } from '@/components/BehaviorEventsLogCard';
 
 interface BirdRowMeta {
   id: string;
@@ -26,6 +28,7 @@ const ORDERED_FLOCK: BirdRowMeta[] = [
 interface AllBirdsOverviewCardProps {
   activeDates: string[];
   eventsByBird: Record<string, number>;
+  sensorByDate?: Record<string, SensorFallbackReading>;
   refreshVersion?: number;
   onSelectBirdDetails: (birdId: string, flaggedDate?: string | null) => void;
 }
@@ -47,6 +50,7 @@ interface ComputedBirdRow {
 export default function AllBirdsOverviewCard({
   activeDates,
   eventsByBird,
+  sensorByDate = {},
   refreshVersion = 0,
   onSelectBirdDetails,
 }: AllBirdsOverviewCardProps) {
@@ -128,22 +132,30 @@ export default function AllBirdsOverviewCard({
       const isolationPct = round1(avgRaw((m) => m.isolationPct));
       const reducedMovementPct = round1(avgRaw((m) => m.reducedMovementPct));
 
-      // Flagging basis: a bird is flagged only if a day meets the 2-consecutive Morning (7 AM–12 PM)
-      // AND 2-consecutive Afternoon (12 PM–5 PM) abnormal-hour rule for at least one behavior.
+      // Flagging basis: Table 4.3 P5/P95 + 2-consecutive AM/PM persistence AND environmental-behavior
+      // correlational analysis (Image 1) on sufficient days.
       let bestFlaggedDate: string | null = null;
       let bestFlagScore = -1;
       for (const item of metricsList) {
-        const flagged =
-          item.m.feedingBelowNormal ||
-          item.m.drinkingBelowNormal ||
-          item.m.isolationAboveNormal ||
-          item.m.reducedMovementAboveNormal;
-        if (flagged) {
+        if (!item.hasSufficientData) continue;
+        const env = sensorByDate[item.date];
+        const analysis = buildPotentialStressAnalysis({
+          birdName: bird.label,
+          hasSufficientData: item.hasSufficientData,
+          feedingFlagged: item.m.feedingBelowNormal,
+          drinkingFlagged: item.m.drinkingBelowNormal,
+          isolationFlagged: item.m.isolationAboveNormal,
+          inactivityFlagged: item.m.reducedMovementAboveNormal,
+          tempC: env?.temp ?? null,
+          humidityPct: env?.humidity ?? null,
+          ammoniaPpm: env?.ammonia ?? null,
+          soundDb: env?.sound ?? null,
+        });
+        if (analysis.hasPotentialStress) {
           const score =
+            analysis.reasons.length * 10 +
             (item.m.isolationAboveNormal ? item.m.isolationPct : 0) +
-            (item.m.reducedMovementAboveNormal ? item.m.reducedMovementPct : 0) +
-            (item.m.feedingBelowNormal ? 10 : 0) +
-            (item.m.drinkingBelowNormal ? 10 : 0);
+            (item.m.reducedMovementAboveNormal ? item.m.reducedMovementPct : 0);
           if (score > bestFlagScore) {
             bestFlagScore = score;
             bestFlaggedDate = item.date;
@@ -168,7 +180,7 @@ export default function AllBirdsOverviewCard({
 
     // Keep fixed flock sequence: Hen 1 → Hen 5, then Rooster
     return computed;
-  }, [dayRows, eventsByBird]);
+  }, [dayRows, eventsByBird, sensorByDate]);
 
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-4">

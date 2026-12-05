@@ -165,3 +165,290 @@ export function hasConsecutiveMorningAndAfternoon(flaggedHours: Set<number>): bo
   return false;
 }
 
+/**
+ * Environmental–Behavior Correlation Matrix (r and p-values from thesis correlational analysis).
+ * Basis for explaining why a chicken might be showing Potential Stress-Related Behavior.
+ */
+export type CorrelationEnvParam = 'temperature' | 'humidity' | 'ammonia' | 'sound';
+export type CorrelationBehaviorKey = 'locomotor' | 'feeding' | 'drinking' | 'spatial_separation';
+
+export interface EnvBehaviorCorrelationCell {
+  envParam: CorrelationEnvParam;
+  envLabel: string;
+  behavior: CorrelationBehaviorKey;
+  behaviorLabel: string;
+  r: number;
+  p: number;
+}
+
+export const ENVIRONMENTAL_BEHAVIOR_CORRELATIONS: Record<
+  CorrelationEnvParam,
+  Record<CorrelationBehaviorKey, { r: number; p: number }>
+> = {
+  temperature: {
+    locomotor: { r: 0.295, p: 0.314 },
+    feeding: { r: -0.209, p: 0.452 },
+    drinking: { r: -0.516, p: 0.078 },
+    spatial_separation: { r: -0.302, p: 0.310 },
+  },
+  humidity: {
+    locomotor: { r: -0.255, p: 0.380 },
+    feeding: { r: 0.236, p: 0.392 },
+    drinking: { r: 0.546, p: 0.060 },
+    spatial_separation: { r: 0.298, p: 0.312 },
+  },
+  ammonia: {
+    locomotor: { r: -0.239, p: 0.431 },
+    feeding: { r: -0.258, p: 0.369 },
+    drinking: { r: 0.239, p: 0.431 },
+    spatial_separation: { r: -0.327, p: 0.291 },
+  },
+  sound: {
+    locomotor: { r: 0.109, p: 0.707 },
+    feeding: { r: 0.295, p: 0.285 },
+    drinking: { r: 0.255, p: 0.380 },
+    spatial_separation: { r: 0.373, p: 0.207 },
+  },
+};
+
+export interface PotentialStressReason {
+  envParam: CorrelationEnvParam;
+  envLabel: string;
+  measuredText: string;
+  behaviorLabel: string;
+  r: number;
+  p: number;
+  explanation: string;
+}
+
+export interface PotentialStressAnalysis {
+  hasPotentialStress: boolean;
+  reasons: PotentialStressReason[];
+  summaryText: string;
+}
+
+export function formatCorrelationR(r: number): string {
+  return `${r >= 0 ? '+' : ''}${r.toFixed(3)}`;
+}
+
+/**
+ * Evaluates potential stress-related behavior by combining:
+ * 1) Behavioral flags (from Table 4.3 P5/P95 + 2-consecutive AM/PM persistence)
+ * 2) Recorded environmental pen conditions (Temperature, Humidity, Ammonia, Sound)
+ *    linked via the empirical environmental–behavior correlation matrix.
+ */
+export function buildPotentialStressAnalysis(params: {
+  birdName: string;
+  hasSufficientData: boolean;
+  feedingFlagged: boolean;
+  drinkingFlagged: boolean;
+  isolationFlagged: boolean;
+  inactivityFlagged: boolean;
+  tempC: number | null;
+  humidityPct: number | null;
+  ammoniaPpm: number | null;
+  soundDb: number | null;
+}): PotentialStressAnalysis {
+  const {
+    birdName,
+    hasSufficientData,
+    feedingFlagged,
+    drinkingFlagged,
+    isolationFlagged,
+    inactivityFlagged,
+    tempC,
+    humidityPct,
+    ammoniaPpm,
+    soundDb,
+  } = params;
+
+  if (!hasSufficientData) {
+    return {
+      hasPotentialStress: false,
+      reasons: [],
+      summaryText: `Insufficient hourly coverage to determine whether ${birdName} might be showing potential stress-related behavior.`,
+    };
+  }
+
+  const reasons: PotentialStressReason[] = [];
+  const tempHigh = tempC !== null && tempC >= 30.0;
+  const humOutOfRange = humidityPct !== null && (humidityPct < 50.0 || humidityPct > 75.0);
+  const nh3Elevated = ammoniaPpm !== null && ammoniaPpm >= 10.0;
+  const soundHigh = soundDb !== null && soundDb >= 70.0;
+
+  // 1. Direct behavioral flags paired with their strongest correlated environmental factors
+  if (drinkingFlagged) {
+    if (tempC !== null) {
+      const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.drinking;
+      reasons.push({
+        envParam: 'temperature',
+        envLabel: 'Temperature',
+        measuredText: `${tempC.toFixed(1)} °C`,
+        behaviorLabel: 'Drinking Activity',
+        r: c.r,
+        p: c.p,
+        explanation: `${birdName} might be experiencing reduced drinking associated with pen temperature (${tempC.toFixed(1)} °C, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+      });
+    }
+    if (humidityPct !== null) {
+      const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.humidity.drinking;
+      reasons.push({
+        envParam: 'humidity',
+        envLabel: 'Humidity',
+        measuredText: `${humidityPct.toFixed(1)} %`,
+        behaviorLabel: 'Drinking Activity',
+        r: c.r,
+        p: c.p,
+        explanation: `Drinking changes might be linked to relative humidity (${humidityPct.toFixed(1)} %, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+      });
+    }
+  }
+
+  if (isolationFlagged) {
+    if (soundDb !== null) {
+      const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.sound.spatial_separation;
+      reasons.push({
+        envParam: 'sound',
+        envLabel: 'Sound',
+        measuredText: `${soundDb.toFixed(1)} dB`,
+        behaviorLabel: 'Spatial Separation',
+        r: c.r,
+        p: c.p,
+        explanation: `${birdName} might be showing increased spatial separation (isolation) associated with pen sound levels (${soundDb.toFixed(1)} dB, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+      });
+    }
+    if (tempC !== null) {
+      const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.spatial_separation;
+      reasons.push({
+        envParam: 'temperature',
+        envLabel: 'Temperature',
+        measuredText: `${tempC.toFixed(1)} °C`,
+        behaviorLabel: 'Spatial Separation',
+        r: c.r,
+        p: c.p,
+        explanation: `Spatial separation might be related to thermal conditions (${tempC.toFixed(1)} °C, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+      });
+    }
+  }
+
+  if (inactivityFlagged) {
+    if (tempC !== null) {
+      const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.locomotor;
+      reasons.push({
+        envParam: 'temperature',
+        envLabel: 'Temperature',
+        measuredText: `${tempC.toFixed(1)} °C`,
+        behaviorLabel: 'Locomotor Activity',
+        r: c.r,
+        p: c.p,
+        explanation: `${birdName} might be exhibiting reduced movement associated with pen temperature (${tempC.toFixed(1)} °C, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+      });
+    }
+    if (humidityPct !== null) {
+      const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.humidity.locomotor;
+      reasons.push({
+        envParam: 'humidity',
+        envLabel: 'Humidity',
+        measuredText: `${humidityPct.toFixed(1)} %`,
+        behaviorLabel: 'Locomotor Activity',
+        r: c.r,
+        p: c.p,
+        explanation: `Reduced movement might be influenced by pen humidity (${humidityPct.toFixed(1)} %, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+      });
+    }
+  }
+
+  if (feedingFlagged) {
+    if (ammoniaPpm !== null) {
+      const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.ammonia.feeding;
+      reasons.push({
+        envParam: 'ammonia',
+        envLabel: 'Ammonia',
+        measuredText: `${ammoniaPpm.toFixed(5)} ppm`,
+        behaviorLabel: 'Feeding Activity',
+        r: c.r,
+        p: c.p,
+        explanation: `${birdName} might be showing low feeding activity associated with ammonia levels (${ammoniaPpm.toFixed(5)} ppm, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+      });
+    }
+    if (tempC !== null) {
+      const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.feeding;
+      reasons.push({
+        envParam: 'temperature',
+        envLabel: 'Temperature',
+        measuredText: `${tempC.toFixed(1)} °C`,
+        behaviorLabel: 'Feeding Activity',
+        r: c.r,
+        p: c.p,
+        explanation: `Reduced feeding might be associated with pen temperature (${tempC.toFixed(1)} °C, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+      });
+    }
+  }
+
+  // 2. Environmental stressor correlation indicators (when environmental parameters exceed comfort limits)
+  const hasBehavioralFlag = feedingFlagged || drinkingFlagged || isolationFlagged || inactivityFlagged;
+  if (!hasBehavioralFlag) {
+    if (tempHigh && tempC !== null) {
+      const cDrink = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.drinking;
+      const cLoco = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.locomotor;
+      reasons.push({
+        envParam: 'temperature',
+        envLabel: 'Temperature',
+        measuredText: `${tempC.toFixed(1)} °C`,
+        behaviorLabel: 'Drinking & Locomotor Activity',
+        r: cDrink.r,
+        p: cDrink.p,
+        explanation: `Elevated pen temperature (${tempC.toFixed(1)} °C) might be a potential heat stressor — correlated with Drinking Activity (r = ${formatCorrelationR(cDrink.r)}, p = ${cDrink.p.toFixed(3)}) and Locomotor Activity (r = ${formatCorrelationR(cLoco.r)}, p = ${cLoco.p.toFixed(3)}).`,
+      });
+    }
+    if (soundHigh && soundDb !== null) {
+      const cIso = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.sound.spatial_separation;
+      reasons.push({
+        envParam: 'sound',
+        envLabel: 'Sound',
+        measuredText: `${soundDb.toFixed(1)} dB`,
+        behaviorLabel: 'Spatial Separation',
+        r: cIso.r,
+        p: cIso.p,
+        explanation: `Elevated pen sound (${soundDb.toFixed(1)} dB) might be a potential acoustic stressor — correlated with Spatial Separation (r = ${formatCorrelationR(cIso.r)}, p = ${cIso.p.toFixed(3)}).`,
+      });
+    }
+    if (humOutOfRange && humidityPct !== null) {
+      const cDrink = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.humidity.drinking;
+      reasons.push({
+        envParam: 'humidity',
+        envLabel: 'Humidity',
+        measuredText: `${humidityPct.toFixed(1)} %`,
+        behaviorLabel: 'Drinking Activity',
+        r: cDrink.r,
+        p: cDrink.p,
+        explanation: `Relative humidity (${humidityPct.toFixed(1)} %) is outside the 50–75% comfort range and might be associated with Drinking Activity shifts (r = ${formatCorrelationR(cDrink.r)}, p = ${cDrink.p.toFixed(3)}).`,
+      });
+    }
+    if (nh3Elevated && ammoniaPpm !== null) {
+      const cIso = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.ammonia.spatial_separation;
+      reasons.push({
+        envParam: 'ammonia',
+        envLabel: 'Ammonia',
+        measuredText: `${ammoniaPpm.toFixed(5)} ppm`,
+        behaviorLabel: 'Spatial Separation',
+        r: cIso.r,
+        p: cIso.p,
+        explanation: `Elevated ammonia (${ammoniaPpm.toFixed(5)} ppm) might be a potential air-quality stressor — correlated with Spatial Separation (r = ${formatCorrelationR(cIso.r)}, p = ${cIso.p.toFixed(3)}).`,
+      });
+    }
+  }
+
+  const hasPotentialStress = hasBehavioralFlag || reasons.length > 0;
+  const summaryText = hasPotentialStress
+    ? `${birdName} might be experiencing Potential Stress-Related Behavior based on the recorded environmental conditions and behavioral correlation analysis.`
+    : `No potential stress-related behavior is currently indicated for ${birdName}; recorded behaviors and pen conditions are within baseline.`;
+
+  return {
+    hasPotentialStress,
+    reasons,
+    summaryText,
+  };
+}
+
+

@@ -24,6 +24,7 @@ import { CustomRangeCalendarPopover, SpecificDayCalendarModal } from '@/componen
 import HourlyBehaviorLogsCard from '@/components/HourlyBehaviorLogsCard';
 import AllBirdsOverviewCard from '@/components/AllBirdsOverviewCard';
 import BehaviorEventsLogCard, { type SensorFallbackReading } from '@/components/BehaviorEventsLogCard';
+import PotentialStressReasonCard from '@/components/PotentialStressReasonCard';
 import { clearHourlyBehaviorClientCache } from '@/lib/hourly-behavior-client';
 import {
   IsoDate,
@@ -2079,7 +2080,13 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
       {viewMode === 'overview' && (() => {
         const activeDates = Array.from(new Set(filteredIntervals.map((iv) => iv.date))).sort();
         const eventsByBird: Record<string, number> = {};
+        const dateEnvAccum: Record<string, { t: number[]; h: number[]; a: number[]; s: number[] }> = {};
         for (const iv of filteredIntervals) {
+          const envAcc = (dateEnvAccum[iv.date] ||= { t: [], h: [], a: [], s: [] });
+          if (iv.tempC != null && Number.isFinite(iv.tempC)) envAcc.t.push(iv.tempC);
+          if (iv.humidityPct != null && Number.isFinite(iv.humidityPct)) envAcc.h.push(iv.humidityPct);
+          if (iv.ammoniaPpm != null && Number.isFinite(iv.ammoniaPpm)) envAcc.a.push(iv.ammoniaPpm);
+          if (iv.soundDb != null && Number.isFinite(iv.soundDb)) envAcc.s.push(iv.soundDb);
           for (const [bId, counts] of Object.entries(iv.behaviorsByBird || {})) {
             const total =
               (counts.reducedFeeding || 0) +
@@ -2089,10 +2096,26 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             eventsByBird[bId] = (eventsByBird[bId] || 0) + total;
           }
         }
+        const avgOrNull = (arr: number[], dec: number) => {
+          if (arr.length === 0) return null;
+          const m = arr.reduce((x, y) => x + y, 0) / arr.length;
+          const f = Math.pow(10, dec);
+          return Math.round(m * f) / f;
+        };
+        const sensorByDate: Record<string, SensorFallbackReading> = {};
+        for (const [d, acc] of Object.entries(dateEnvAccum)) {
+          sensorByDate[d] = {
+            temp: avgOrNull(acc.t, 1),
+            humidity: avgOrNull(acc.h, 1),
+            ammonia: avgOrNull(acc.a, 5),
+            sound: avgOrNull(acc.s, 1),
+          };
+        }
         return (
           <AllBirdsOverviewCard
             activeDates={activeDates}
             eventsByBird={eventsByBird}
+            sensorByDate={sensorByDate}
             refreshVersion={refreshKey}
             onSelectBirdDetails={(birdId, flaggedDate) => {
               setSelectedBirdId(birdId);
@@ -2146,23 +2169,48 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         </div>
       )}
 
-      {/* ──────────────────────── 2. HOURLY BEHAVIOR LOGS + DUAL-AXIS CHART (DETAILED RESULTS TAB) ──────────────────────── */}
-      {viewMode === 'detailed' && (
+      {/* ──────────────────────── 2. POTENTIAL STRESS REASON + HOURLY BEHAVIOR LOGS + DUAL-AXIS CHART (DETAILED RESULTS TAB) ──────────────────────── */}
+      {viewMode === 'detailed' && (() => {
+        const detailedDates = Array.from(new Set(filteredIntervals.map((iv) => iv.date))).sort();
+        const rangeDesc =
+          dateFilterMode === 'single' && singleDate
+            ? formatLongDay(singleDate)
+            : dateFilterMode === 'range' && rangeStart && rangeEnd
+              ? formatRange(rangeStart, rangeEnd)
+              : recordedDates.length > 0
+                ? `All recorded dates (${formatRange(earliestRecorded, latestRecorded)})`
+                : undefined;
+        const avgField = (vals: Array<number | null | undefined>, dec: number) => {
+          const valid = vals.filter((v): v is number => v != null && Number.isFinite(v));
+          if (valid.length === 0) return null;
+          const m = valid.reduce((a, b) => a + b, 0) / valid.length;
+          const f = Math.pow(10, dec);
+          return Math.round(m * f) / f;
+        };
+        const avgTempC = avgField(filteredIntervals.map((iv) => iv.tempC), 1);
+        const avgHumPct = avgField(filteredIntervals.map((iv) => iv.humidityPct), 1);
+        const avgNh3Ppm = avgField(filteredIntervals.map((iv) => iv.ammoniaPpm), 5);
+        const avgSoundDb = avgField(filteredIntervals.map((iv) => iv.soundDb), 1);
+
+        return (
         <div className="space-y-6">
+          <PotentialStressReasonCard
+            selectedBirdId={selectedBird.id}
+            selectedBirdName={selectedBird.name}
+            activeDates={detailedDates}
+            activeRangeDescription={rangeDesc}
+            tempC={avgTempC}
+            humidityPct={avgHumPct}
+            ammoniaPpm={avgNh3Ppm}
+            soundDb={avgSoundDb}
+            refreshVersion={refreshKey}
+          />
           <HourlyBehaviorLogsCard
             selectedBirdId={selectedBird.id}
             selectedBirdName={selectedBird.name}
-            activeDates={Array.from(new Set(filteredIntervals.map((iv) => iv.date))).sort()}
+            activeDates={detailedDates}
             refreshVersion={refreshKey}
-            activeRangeDescription={
-              dateFilterMode === 'single' && singleDate
-                ? formatLongDay(singleDate)
-                : dateFilterMode === 'range' && rangeStart && rangeEnd
-                  ? formatRange(rangeStart, rangeEnd)
-                  : recordedDates.length > 0
-                    ? `All recorded dates (${formatRange(earliestRecorded, latestRecorded)})`
-                    : undefined
-            }
+            activeRangeDescription={rangeDesc}
           />
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
             {/* Detail Header Row with Status Badge */}
@@ -2666,7 +2714,8 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ──────────────────────── 3. BEHAVIOR STATISTICS & INTERVAL READINGS (OVERVIEW TAB) ──────────────────────── */}
       {viewMode === 'overview' && (
