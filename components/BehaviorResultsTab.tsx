@@ -20,7 +20,7 @@ import {
   Volume2,
 } from 'lucide-react';
 
-import RangeAwareDatePicker, { SpecificDayCalendarModal } from '@/components/RangeAwareDatePicker';
+import { CustomRangeCalendarPopover, SpecificDayCalendarModal } from '@/components/RangeAwareDatePicker';
 import HourlyBehaviorLogsCard from '@/components/HourlyBehaviorLogsCard';
 import AllBirdsOverviewCard from '@/components/AllBirdsOverviewCard';
 import { clearHourlyBehaviorClientCache } from '@/lib/hourly-behavior-client';
@@ -655,6 +655,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
   const [selectedPreset, setSelectedPreset] = useState<string>('all');
   const [singleDate, setSingleDate] = useState<IsoDate | null>(null);
   const [specificDayModalOpen, setSpecificDayModalOpen] = useState<boolean>(false);
+  const [customRangeModalOpen, setCustomRangeModalOpen] = useState<boolean>(false);
   const [rangeStart, setRangeStart] = useState<IsoDate | null>('2026-11-01');
   const [rangeEnd, setRangeEnd] = useState<IsoDate | null>('2026-11-09');
   const [clockAnchor, setClockAnchor] = useState<IsoDate>(() => todayIso());
@@ -2004,7 +2005,10 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
               <button
                 type="button"
                 data-specific-day-trigger="true"
-                onClick={() => setSpecificDayModalOpen((prev) => !prev)}
+                onClick={() => {
+                  setCustomRangeModalOpen(false);
+                  setSpecificDayModalOpen((prev) => !prev);
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${dateFilterMode === 'single'
                   ? 'bg-orange-600 text-white shadow-sm'
                   : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -2031,50 +2035,44 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
                 maxSelectable={latestRecorded}
               />
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setDateFilterMode('range');
-                if (!rangeStart || !recordedLookup.has(rangeStart)) setRangeStart(earliestRecorded);
-                if (!rangeEnd || !recordedLookup.has(rangeEnd)) setRangeEnd(latestRecorded);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${dateFilterMode === 'range'
-                ? 'bg-orange-600 text-white shadow-sm'
-                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-            >
-              Custom Range
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                data-custom-range-trigger="true"
+                onClick={() => {
+                  setSpecificDayModalOpen(false);
+                  setCustomRangeModalOpen((prev) => !prev);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${dateFilterMode === 'range'
+                  ? 'bg-orange-600 text-white shadow-sm'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>
+                  {dateFilterMode === 'range' && rangeStart && rangeEnd
+                    ? `Custom Range · ${formatShortDay(rangeStart)} – ${formatShortDay(rangeEnd)}`
+                    : 'Custom Range'}
+                </span>
+              </button>
+              <CustomRangeCalendarPopover
+                open={customRangeModalOpen}
+                startValue={rangeStart}
+                endValue={rangeEnd}
+                onSelectRange={(start, end) => {
+                  setRangeStart(start);
+                  setRangeEnd(end);
+                  setDateFilterMode('range');
+                  setCustomRangeModalOpen(false);
+                }}
+                onClose={() => setCustomRangeModalOpen(false)}
+                selectableDates={recordedDates}
+                minSelectable={earliestRecorded}
+                maxSelectable={latestRecorded}
+              />
+            </div>
           </div>
         </div>
-
-        {dateFilterMode === 'range' && (
-          <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3">
-            <RangeAwareDatePicker
-              label="From"
-              value={rangeStart ?? ''}
-              onChange={(date) => {
-                setRangeStart(date);
-                if (rangeEnd && isAfterDate(date, rangeEnd)) setRangeEnd(date);
-              }}
-              selectableDates={recordedDates}
-              minSelectable={earliestRecorded}
-              maxSelectable={rangeEnd ?? latestRecorded}
-            />
-            <span className="pb-2 text-xs font-semibold text-slate-400">→</span>
-            <RangeAwareDatePicker
-              label="To"
-              value={rangeEnd ?? ''}
-              onChange={(date) => {
-                setRangeEnd(date);
-                if (rangeStart && isAfterDate(rangeStart, date)) setRangeStart(date);
-              }}
-              selectableDates={recordedDates}
-              minSelectable={rangeStart ?? earliestRecorded}
-              maxSelectable={latestRecorded}
-            />
-          </div>
-        )}
 
         {/* Collapsible Included Processed Videos Verification Container */}
         {(() => {
@@ -2775,7 +2773,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           {/* Behavior Statistics Section */}
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-6">
             <div>
-              <h3 className="text-xl font-bold tracking-tight text-slate-900">Behavior Statistics</h3>
+              <h3 className="text-xl font-bold tracking-tight text-slate-900">Behavior Summary </h3>
             </div>
 
             {/* 4 Top Metric Cards (Feeding, Drinking, Isolated, Inactive) */}
