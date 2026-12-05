@@ -22,6 +22,7 @@ import {
 
 import RangeAwareDatePicker from '@/components/RangeAwareDatePicker';
 import HourlyBehaviorLogsCard from '@/components/HourlyBehaviorLogsCard';
+import AllBirdsOverviewCard from '@/components/AllBirdsOverviewCard';
 import {
   IsoDate,
   addDays,
@@ -2167,6 +2168,36 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           );
         })()}
       </div>
+
+      {/* All Birds Overview Table — First Content Below Telemetry & Behavior Range Filter (Overview Tab) */}
+      {viewMode === 'overview' && (() => {
+        const activeDates = Array.from(new Set(filteredIntervals.map((iv) => iv.date))).sort();
+        const eventsByBird: Record<string, number> = {};
+        for (const iv of filteredIntervals) {
+          for (const [bId, counts] of Object.entries(iv.behaviorsByBird || {})) {
+            const total =
+              (counts.reducedFeeding || 0) +
+              (counts.reducedDrinking || 0) +
+              (counts.socialIsolation ?? counts.featherPecking ?? 0) +
+              (counts.reducedLocomotor ?? counts.prolongedInactivity ?? 0);
+            eventsByBird[bId] = (eventsByBird[bId] || 0) + total;
+          }
+        }
+        return (
+          <AllBirdsOverviewCard
+            activeDates={activeDates}
+            eventsByBird={eventsByBird}
+            onSelectBirdDetails={(birdId, flaggedDate) => {
+              setSelectedBirdId(birdId);
+              if (flaggedDate) {
+                setDateFilterMode('single');
+                setSingleDate(flaggedDate);
+              }
+              setViewMode('detailed');
+            }}
+          />
+        );
+      })()}
 
       {/* Database Sync Banner (Overview Tab) */}
       {viewMode === 'overview' && (
