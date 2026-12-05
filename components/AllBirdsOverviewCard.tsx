@@ -155,22 +155,16 @@ export default function AllBirdsOverviewCard({
       };
     });
 
-    // Birds that need a check are listed first, then sorted by severity / events
-    return computed.sort((a, b) => {
-      if (a.needsCheck !== b.needsCheck) return a.needsCheck ? -1 : 1;
-      const scoreA = (a.isolationPct || 0) + (a.reducedMovementPct || 0);
-      const scoreB = (b.isolationPct || 0) + (b.reducedMovementPct || 0);
-      if (a.needsCheck && b.needsCheck && scoreB !== scoreA) return scoreB - scoreA;
-      return b.events - a.events;
-    });
+    // Keep fixed flock sequence: Hen 1 → Hen 5, then Rooster
+    return computed;
   }, [dayRows, eventsByBird]);
 
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-4">
       <div>
-        <h3 className="text-lg font-bold text-slate-900 tracking-tight">All birds</h3>
+        <h3 className="text-lg font-bold text-slate-900 tracking-tight">All Birds</h3>
         <p className="mt-0.5 text-xs text-slate-500">
-          Percent of the time each bird was clearly seen. Birds that need a check are listed first. Select a row to see the details.
+          Percent of the time each bird was clearly seen. Select a row to see the details.
         </p>
       </div>
 
