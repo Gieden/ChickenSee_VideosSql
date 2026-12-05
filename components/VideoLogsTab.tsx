@@ -57,8 +57,14 @@ export default function VideoLogsTab() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
 
-  // Action Summary Modal state
-  const [selectedVideo, setSelectedVideo] = useState<VideoLogEntry | null>(null);
+  // Action Summary Modal state (supports both a single video OR a whole day summary)
+  const [modalTarget, setModalTarget] = useState<{
+    mode: 'video' | 'day';
+    title: string;
+    subtitle: string;
+    date: string;
+    videoCount: number;
+  } | null>(null);
   const [summaryRows, setSummaryRows] = useState<ObservationWindowRow[]>([]);
   const [summaryLoading, setSummaryLoading] = useState<boolean>(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -100,19 +106,26 @@ export default function VideoLogsTab() {
 
   // Close modal on Escape
   useEffect(() => {
-    if (!selectedVideo) return;
+    if (!modalTarget) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedVideo(null);
+      if (e.key === 'Escape') setModalTarget(null);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [selectedVideo]);
+  }, [modalTarget]);
 
   const handleOpenSummary = useCallback(async (entry: VideoLogEntry) => {
-    setSelectedVideo(entry);
+    setModalTarget({
+      mode: 'video',
+      title: entry.video,
+      subtitle: `${formatDateHeading(entry.date)} · ${entry.timeLabel}`,
+      date: entry.date,
+      videoCount: 1,
+    });
     setSummaryError(null);
 
-    const cached = summaryCacheRef.current.get(entry.video);
+    const cacheKey = `video:${entry.video}`;
+    const cached = summaryCacheRef.current.get(cacheKey);
     if (cached) {
       setSummaryRows(cached);
       setSummaryLoading(false);
@@ -139,10 +152,84 @@ export default function VideoLogsTab() {
         if (ordA !== ordB) return ordA - ordB;
         return String(a.window_start || '').localeCompare(String(b.window_start || ''));
       });
-      summaryCacheRef.current.set(entry.video, sorted);
+      summaryCacheRef.current.set(cacheKey, sorted);
       setSummaryRows(sorted);
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : 'Could not load video summary');
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, []);
+
+  const handleOpenDaySummary = useCallback(async (dateKey: string, entries: VideoLogEntry[]) => {
+    setModalTarget({
+      mode: 'day',
+      title: `Full Day Summary — ${formatDateHeading(dateKey)}`,
+      subtitle: `${entries.length} processed ${entries.length === 1 ? 'video' : 'videos'} combined`,
+      date: dateKey,
+      videoCount: entries.length,
+    });
+    setSummaryError(null);
+
+    const cacheKey = `day:${dateKey}`;
+    const cached = summaryCacheRef.current.get(cacheKey);
+    if (cached) {
+      setSummaryRows(cached);
+      setSummaryLoading(false);
+      return;
+    }
+
+    setSummaryRows([]);
+    setSummaryLoading(true);
+    try {
+      const res = await fetch(
+        `/api/research-datasets?video=all&day=${encodeURIComponent(dateKey)}&sheet=observation_windows`,
+        { cache: 'default' },
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Failed to load day summary (${res.status})`);
+      }
+      const rawRows: ObservationWindowRow[] = Array.isArray(data.observation_windows)
+        ? data.observation_windows
+        : [];
+
+      // Aggregate observation windows across all videos of this day per bird (H1..H5, R1)
+      const byBird = new Map<string, ObservationWindowRow>();
+      for (const r of rawRows) {
+        const key = r.shortId || r.chicken_id;
+        const existing = byBird.get(key);
+        if (!existing) {
+          byBird.set(key, {
+            ...r,
+            video: `${entries.length} videos`,
+            window_duration_s: Number(r.window_duration_s) || 0,
+            valid_observation_duration_s: Number(r.valid_observation_duration_s) || 0,
+            occluded_duration_s: Number(r.occluded_duration_s) || 0,
+            lost_duration_s: Number(r.lost_duration_s) || 0,
+          });
+        } else {
+          existing.window_duration_s += Number(r.window_duration_s) || 0;
+          existing.valid_observation_duration_s += Number(r.valid_observation_duration_s) || 0;
+          existing.occluded_duration_s += Number(r.occluded_duration_s) || 0;
+          existing.lost_duration_s += Number(r.lost_duration_s) || 0;
+        }
+      }
+
+      const aggregated = Array.from(byBird.values())
+        .map((row) => ({
+          ...row,
+          valid_observation_pct:
+            row.window_duration_s > 0
+              ? Math.round((row.valid_observation_duration_s / row.window_duration_s) * 1000) / 10
+              : 0,
+        }))
+        .sort((a, b) => (BIRD_ORDER[a.shortId] ?? 99) - (BIRD_ORDER[b.shortId] ?? 99));
+
+      summaryCacheRef.current.set(cacheKey, aggregated);
+      setSummaryRows(aggregated);
+    } catch (err) {
+      setSummaryError(err instanceof Error ? err.message : 'Could not load full day summary');
     } finally {
       setSummaryLoading(false);
     }
@@ -375,15 +462,25 @@ export default function VideoLogsTab() {
               return (
                 <div key={dateKey}>
                   {/* Date Group Header */}
-                  <button
-                    type="button"
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() =>
                       setCollapsedDates((prev) => ({
                         ...prev,
                         [dateKey]: !prev[dateKey],
                       }))
                     }
-                    className="flex w-full items-center justify-between gap-3 bg-slate-50/70 px-5 py-3 text-left transition hover:bg-orange-50/40"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setCollapsedDates((prev) => ({
+                          ...prev,
+                          [dateKey]: !prev[dateKey],
+                        }));
+                      }
+                    }}
+                    className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 bg-slate-50/70 px-5 py-3 text-left transition hover:bg-orange-50/40"
                   >
                     <div className="flex items-center gap-2.5">
                       {isCollapsed ? (
@@ -407,11 +504,22 @@ export default function VideoLogsTab() {
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         {entries.length} done
                       </span>
-                      <span className="text-slate-400">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleOpenDaySummary(dateKey, entries);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700 transition hover:border-orange-600 hover:bg-orange-600 hover:text-white"
+                      >
+                        <Eye className="h-3 w-3" />
+                        <span>View Day Summary</span>
+                      </button>
+                      <span className="text-slate-400 hidden sm:inline">
                         {isCollapsed ? 'Click to expand' : 'Click to collapse'}
                       </span>
                     </div>
-                  </button>
+                  </div>
 
                   {/* Rows for this date */}
                   {!isCollapsed && (
@@ -485,17 +593,17 @@ export default function VideoLogsTab() {
         </div>
       </div>
 
-      {/* Video Observation Window Summary Modal (matches Screenshot 3 table) */}
-      {selectedVideo && (
+      {/* Video / Full-Day Observation Window Summary Modal */}
+      {modalTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-3 sm:p-6"
-          onClick={() => setSelectedVideo(null)}
+          onClick={() => setModalTarget(null)}
           role="dialog"
           aria-modal="true"
-          aria-label="Video Observation Summary"
+          aria-label="Observation Summary"
         >
           <div
-            className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -503,16 +611,18 @@ export default function VideoLogsTab() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-600 text-white shadow-xs">
-                    <Video className="h-4 w-4" />
+                    {modalTarget.mode === 'day' ? (
+                      <Calendar className="h-4 w-4" />
+                    ) : (
+                      <Video className="h-4 w-4" />
+                    )}
                   </span>
-                  <h3 className="font-mono text-sm font-bold text-slate-900 sm:text-base truncate">
-                    {selectedVideo.video}
+                  <h3 className={`text-sm font-bold text-slate-900 sm:text-base truncate ${modalTarget.mode === 'video' ? 'font-mono' : ''}`}>
+                    {modalTarget.title}
                   </h3>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                  <span>{formatDateHeading(selectedVideo.date)}</span>
-                  <span>·</span>
-                  <span>{selectedVideo.timeLabel}</span>
+                  <span>{modalTarget.subtitle}</span>
                   {summaryRows.length > 0 && (
                     <>
                       <span>·</span>
@@ -531,7 +641,7 @@ export default function VideoLogsTab() {
 
               <button
                 type="button"
-                onClick={() => setSelectedVideo(null)}
+                onClick={() => setModalTarget(null)}
                 aria-label="Close summary"
                 className="rounded-xl border border-slate-200 bg-white p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
               >
