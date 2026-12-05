@@ -116,6 +116,55 @@ export default function HourlyBehaviorLogsCard({
     return map;
   }, [hourRows]);
 
+  // Compute overall summary metrics across all available rows in the active date / range
+  const overallSummary = useMemo(() => {
+    const sourceRows = isMultiDay ? dayRows : hourRows;
+    const activeMetrics: HourlyBirdMetrics[] = [];
+    for (const r of sourceRows) {
+      if (r.integrity !== 'intact') continue;
+      const m =
+        r.birds[selectedBirdId] ||
+        (selectedBirdId === 'all_chicken' ? r.birds['all_chicken'] : undefined);
+      if (m) activeMetrics.push(m);
+    }
+    if (activeMetrics.length === 0) return null;
+
+    const avg1 = (fn: (m: HourlyBirdMetrics) => number) =>
+      Math.round((activeMetrics.reduce((s, m) => s + fn(m), 0) / activeMetrics.length) * 10) / 10;
+    const avgInt = (fn: (m: HourlyBirdMetrics) => number) =>
+      Math.round(activeMetrics.reduce((s, m) => s + fn(m), 0) / activeMetrics.length);
+
+    const feedingPct = avg1((m) => m.feedingPct);
+    const drinkingPct = avg1((m) => m.drinkingPct);
+    const isolationPct = avg1((m) => m.isolationPct);
+    const reducedMovementPct = avg1((m) => m.reducedMovementPct);
+
+    const feedingS = avgInt((m) => m.feedingS);
+    const drinkingS = avgInt((m) => m.drinkingS);
+    const isolationS = avgInt((m) => m.isolationS);
+    const reducedMovementS = avgInt((m) => m.reducedMovementS);
+
+    const isolationAbove = isolationPct >= 25.0;
+    const reducedMovementAbove = reducedMovementPct >= 40.0;
+    const flaggedNames: string[] = [];
+    if (isolationAbove) flaggedNames.push('Isolation');
+    if (reducedMovementAbove) flaggedNames.push('Reduced movement');
+
+    return {
+      feedingPct,
+      drinkingPct,
+      isolationPct,
+      reducedMovementPct,
+      feedingS,
+      drinkingS,
+      isolationS,
+      reducedMovementS,
+      isolationAbove,
+      reducedMovementAbove,
+      flaggedNames,
+    };
+  }, [isMultiDay, dayRows, hourRows, selectedBirdId]);
+
   const renderMetricValue = (
     metrics: HourlyBirdMetrics | undefined,
     pctKey: 'feedingPct' | 'drinkingPct' | 'isolationPct' | 'reducedMovementPct',
@@ -171,7 +220,127 @@ export default function HourlyBehaviorLogsCard({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
+    <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+      {/* Top Bird Behavior Summary Block (No date sorter — synced with main filter) */}
+      {!loading && !error && overallSummary && (
+        <div className="space-y-4 border-b border-slate-100 pb-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 tracking-tight">
+                {selectedBirdName}
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {overallSummary.flaggedNames.length === 2 ? (
+                  <>
+                    <span className="font-bold text-slate-800">Isolation</span> and{' '}
+                    <span className="font-bold text-slate-800">Reduced movement</span> are above normal range. Feeding and drinking is normal.
+                  </>
+                ) : overallSummary.flaggedNames.length === 1 ? (
+                  <>
+                    <span className="font-bold text-slate-800">{overallSummary.flaggedNames[0]}</span> is above normal range. Other monitored behaviors are normal.
+                  </>
+                ) : (
+                  <>All monitored behaviors (feeding, drinking, isolation, and movement) are within normal range.</>
+                )}
+              </p>
+            </div>
+
+            {overallSummary.flaggedNames.length > 0 ? (
+              <span className="inline-flex self-start items-center rounded-full bg-amber-100/90 px-3 py-1 text-xs font-semibold text-amber-800 whitespace-nowrap">
+                {overallSummary.flaggedNames.length}{' '}
+                {overallSummary.flaggedNames.length === 1 ? 'item' : 'items'} to check
+              </span>
+            ) : (
+              <span className="inline-flex self-start items-center rounded-full bg-emerald-100/80 px-3 py-1 text-xs font-semibold text-emerald-700 whitespace-nowrap">
+                All normal
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Time feeding */}
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4">
+              <p className="text-xs font-medium text-slate-500">Time feeding</p>
+              <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+                {unitMode === 'percent'
+                  ? `${overallSummary.feedingPct.toFixed(1)} %`
+                  : formatDurationCompact(overallSummary.feedingS)}
+              </p>
+              <span className="mt-2 inline-flex items-center rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                Normal
+              </span>
+            </div>
+
+            {/* Time drinking */}
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4">
+              <p className="text-xs font-medium text-slate-500">Time drinking</p>
+              <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+                {unitMode === 'percent'
+                  ? `${overallSummary.drinkingPct.toFixed(1)} %`
+                  : formatDurationCompact(overallSummary.drinkingS)}
+              </p>
+              <span className="mt-2 inline-flex items-center rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                Normal
+              </span>
+            </div>
+
+            {/* Time isolated */}
+            <div
+              className={`rounded-xl border p-4 ${
+                overallSummary.isolationAbove
+                  ? 'border-amber-200/90 bg-amber-50/50'
+                  : 'border-slate-200/80 bg-slate-50/40'
+              }`}
+            >
+              <p className="text-xs font-medium text-slate-500">Time isolated</p>
+              <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+                {unitMode === 'percent'
+                  ? `${overallSummary.isolationPct.toFixed(1)} %`
+                  : formatDurationCompact(overallSummary.isolationS)}
+              </p>
+              {overallSummary.isolationAbove ? (
+                <span className="mt-2 inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Above normal range
+                </span>
+              ) : (
+                <span className="mt-2 inline-flex items-center rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Normal
+                </span>
+              )}
+            </div>
+
+            {/* Time reduced movement */}
+            <div
+              className={`rounded-xl border p-4 ${
+                overallSummary.reducedMovementAbove
+                  ? 'border-amber-200/90 bg-amber-50/50'
+                  : 'border-slate-200/80 bg-slate-50/40'
+              }`}
+            >
+              <p className="text-xs font-medium text-slate-500">Time reduced movement</p>
+              <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+                {unitMode === 'percent'
+                  ? `${overallSummary.reducedMovementPct.toFixed(1)} %`
+                  : formatDurationCompact(overallSummary.reducedMovementS)}
+              </p>
+              {overallSummary.reducedMovementAbove ? (
+                <span className="mt-2 inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Above normal range
+                </span>
+              ) : (
+                <span className="mt-2 inline-flex items-center rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Normal
+                </span>
+              )}
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-500">
+            Based on recorded hourly behavior logs of selected date range. These are signs to check, not a diagnosis.
+          </p>
+        </div>
+      )}
+
       {/* Header Row — Synced with Telemetry & Behavior Range Filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
