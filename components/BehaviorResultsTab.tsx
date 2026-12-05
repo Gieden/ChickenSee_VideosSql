@@ -2259,33 +2259,6 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
               </button>
             </div>
 
-            {/* Exactly Two Summary Cards (BEHAVIOR EVENTS and INTERVALS REVIEWED) */}
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {/* Card 1: BEHAVIOR EVENTS (Peach / Light Orange) */}
-              <div className="rounded-xl border border-orange-100 bg-orange-50/50 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600">
-                  BEHAVIOR EVENTS
-                </p>
-                <p className="mt-1.5 text-3xl font-black text-slate-900 tracking-tight">
-                  {birdAggregates.total.toLocaleString()}
-                </p>
-                <p className="mt-1 text-xs text-orange-700 font-medium">for {selectedBird.name}</p>
-              </div>
-
-              {/* Card 2: INTERVALS REVIEWED (Light Blue / Sky) */}
-              <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-sky-600">
-                  INTERVALS REVIEWED
-                </p>
-                <p className="mt-1.5 text-3xl font-black text-slate-900 tracking-tight">
-                  {filteredIntervals.length}
-                </p>
-                <p className="mt-1 text-xs text-sky-700 font-medium">
-                  {filteredIntervals.length} with paired sensor + behavior data
-                </p>
-              </div>
-            </div>
-
             {/* Chart Legends Block + Environmental Data Sorter (Above Chart) */}
             <div className="flex flex-col gap-3 pt-1 lg:flex-row lg:items-start lg:justify-between">
               <div className="space-y-2 text-xs font-medium">
