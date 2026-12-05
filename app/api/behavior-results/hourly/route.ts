@@ -138,10 +138,10 @@ function finalizeBirdAccum(acc: BirdAccum, dayDivisor = 1): HourlyBirdMetrics {
     drinkingS: Math.round(acc.drinkingS / safeDiv),
     isolationPct,
     isolationS: Math.round(acc.isolationS / safeDiv),
-    isolationAboveNormal: isolationPct >= 25.0 || acc.isoFlag > 0,
+    isolationAboveNormal: isolationPct >= 25.0,
     reducedMovementPct,
     reducedMovementS: Math.round(acc.inactivityS / safeDiv),
-    reducedMovementAboveNormal: reducedMovementPct >= 40.0 || acc.locoFlag > 0,
+    reducedMovementAboveNormal: reducedMovementPct >= 40.0,
     validObservationS: Math.round(acc.validObsS / safeDiv),
   };
 }
@@ -409,10 +409,10 @@ export async function GET(req: NextRequest) {
         drinkingS: avgInt((m) => m.drinkingS),
         isolationPct: isoPct,
         isolationS: avgInt((m) => m.isolationS),
-        isolationAboveNormal: isoPct >= 25.0 || pool.some((m) => m.isolationAboveNormal),
+        isolationAboveNormal: isoPct >= 25.0,
         reducedMovementPct: locoPct,
         reducedMovementS: avgInt((m) => m.reducedMovementS),
-        reducedMovementAboveNormal: locoPct >= 40.0 || pool.some((m) => m.reducedMovementAboveNormal),
+        reducedMovementAboveNormal: locoPct >= 40.0,
         validObservationS: avgInt((m) => m.validObservationS),
       };
     }
