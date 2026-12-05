@@ -6,6 +6,7 @@ import type {
   DailyBehaviorLogRow,
   HourlyBirdMetrics,
 } from '@/app/api/behavior-results/hourly/route';
+import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
 
 interface BirdRowMeta {
   id: string;
@@ -25,6 +26,7 @@ const ORDERED_FLOCK: BirdRowMeta[] = [
 interface AllBirdsOverviewCardProps {
   activeDates: string[];
   eventsByBird: Record<string, number>;
+  refreshVersion?: number;
   onSelectBirdDetails: (birdId: string, flaggedDate?: string | null) => void;
 }
 
@@ -44,13 +46,14 @@ interface ComputedBirdRow {
 export default function AllBirdsOverviewCard({
   activeDates,
   eventsByBird,
+  refreshVersion = 0,
   onSelectBirdDetails,
 }: AllBirdsOverviewCardProps) {
   const datesKey = useMemo(() => [...activeDates].sort().join(','), [activeDates]);
   const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const cacheRef = useRef<Map<string, DailyBehaviorLogRow[]>>(new Map());
+  const lastRefreshRef = useRef<number>(refreshVersion);
 
   useEffect(() => {
     if (!datesKey) {
@@ -59,27 +62,20 @@ export default function AllBirdsOverviewCard({
       return;
     }
 
-    const cached = cacheRef.current.get(datesKey);
-    if (cached) {
-      setDayRows(cached);
-      setError(null);
-      return;
-    }
+    const isManualRefresh = refreshVersion !== lastRefreshRef.current;
+    lastRefreshRef.current = refreshVersion;
 
     let cancelled = false;
     const load = async () => {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/behavior-results/hourly?dates=${encodeURIComponent(datesKey)}`, {
-          cache: 'no-store',
+        const data = await fetchHourlyBehaviorData(datesKey.split(','), {
+          needHours: false,
+          forceRefresh: isManualRefresh,
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
         if (cancelled) return;
-        const nextDays: DailyBehaviorLogRow[] = Array.isArray(data?.days) ? data.days : [];
-        cacheRef.current.set(datesKey, nextDays);
-        setDayRows(nextDays);
+        setDayRows(data.days);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Failed to load bird overview');
@@ -94,7 +90,7 @@ export default function AllBirdsOverviewCard({
     return () => {
       cancelled = true;
     };
-  }, [datesKey]);
+  }, [datesKey, refreshVersion]);
 
   const rows: ComputedBirdRow[] = useMemo(() => {
     const computed = ORDERED_FLOCK.map((bird) => {

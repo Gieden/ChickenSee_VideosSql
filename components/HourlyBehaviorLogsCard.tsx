@@ -7,12 +7,14 @@ import type {
   HourlyBehaviorLogRow,
   HourlyBirdMetrics,
 } from '@/app/api/behavior-results/hourly/route';
+import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
 
 interface HourlyBehaviorLogsCardProps {
   selectedBirdId: string;
   selectedBirdName: string;
   activeDates: string[];
   activeRangeDescription?: string;
+  refreshVersion?: number;
 }
 
 const PERIOD_GROUPS: Array<{ key: 'MORNING' | 'MID-DAY' | 'AFTERNOON'; hours: number[] }> = [
@@ -51,6 +53,7 @@ export default function HourlyBehaviorLogsCard({
   selectedBirdName,
   activeDates,
   activeRangeDescription,
+  refreshVersion = 0,
 }: HourlyBehaviorLogsCardProps) {
   const isMultiDay = activeDates.length > 1;
   const datesKey = useMemo(() => [...activeDates].sort().join(','), [activeDates]);
@@ -59,7 +62,7 @@ export default function HourlyBehaviorLogsCard({
   const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const cacheRef = useRef<Map<string, { hours: HourlyBehaviorLogRow[]; days: DailyBehaviorLogRow[] }>>(new Map());
+  const lastRefreshRef = useRef<number>(refreshVersion);
 
   useEffect(() => {
     if (!datesKey) {
@@ -69,30 +72,21 @@ export default function HourlyBehaviorLogsCard({
       return;
     }
 
-    const cached = cacheRef.current.get(datesKey);
-    if (cached) {
-      setHourRows(cached.hours);
-      setDayRows(cached.days);
-      setError(null);
-      return;
-    }
+    const isManualRefresh = refreshVersion !== lastRefreshRef.current;
+    lastRefreshRef.current = refreshVersion;
 
     let cancelled = false;
     const load = async () => {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/behavior-results/hourly?dates=${encodeURIComponent(datesKey)}`, {
-          cache: 'no-store',
+        const data = await fetchHourlyBehaviorData(datesKey.split(','), {
+          needHours: !isMultiDay,
+          forceRefresh: isManualRefresh,
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
         if (cancelled) return;
-        const nextHours: HourlyBehaviorLogRow[] = Array.isArray(data?.hours) ? data.hours : [];
-        const nextDays: DailyBehaviorLogRow[] = Array.isArray(data?.days) ? data.days : [];
-        cacheRef.current.set(datesKey, { hours: nextHours, days: nextDays });
-        setHourRows(nextHours);
-        setDayRows(nextDays);
+        setHourRows(data.hours);
+        setDayRows(data.days);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Failed to load behavior logs');
@@ -108,7 +102,7 @@ export default function HourlyBehaviorLogsCard({
     return () => {
       cancelled = true;
     };
-  }, [datesKey]);
+  }, [datesKey, isMultiDay, refreshVersion]);
 
   const rowByHour = useMemo(() => {
     const map = new Map<number, HourlyBehaviorLogRow>();

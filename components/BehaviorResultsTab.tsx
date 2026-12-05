@@ -23,6 +23,7 @@ import {
 import RangeAwareDatePicker from '@/components/RangeAwareDatePicker';
 import HourlyBehaviorLogsCard from '@/components/HourlyBehaviorLogsCard';
 import AllBirdsOverviewCard from '@/components/AllBirdsOverviewCard';
+import { clearHourlyBehaviorClientCache } from '@/lib/hourly-behavior-client';
 import {
   IsoDate,
   addDays,
@@ -597,11 +598,15 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         } else {
           setIsBackgroundSyncing(true);
         }
-        // Only pass refresh=true on explicit user refresh; silent polls use the 5s server cache
-        const url = silent
-          ? `/api/behavior-results?t=${Date.now()}`
-          : `/api/behavior-results?refresh=true&t=${Date.now()}`;
-        const res = await fetch(url, { cache: 'no-store' });
+        // Only pass refresh=true on explicit user Refresh (refreshKey > 0); initial load & silent polls reuse the 60s server cache
+        const isExplicitRefresh = !silent && refreshKey > 0;
+        if (isExplicitRefresh) {
+          clearHourlyBehaviorClientCache();
+        }
+        const url = isExplicitRefresh
+          ? `/api/behavior-results?refresh=true&t=${Date.now()}`
+          : `/api/behavior-results`;
+        const res = await fetch(url, { cache: isExplicitRefresh ? 'no-store' : 'default' });
         const data = await res.json();
         if (!res.ok || !data.success) {
           throw new Error(data.error || `Failed to load behavior results (${res.status}).`);
@@ -630,12 +635,12 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
       }
     }
     loadTelemetry(false);
-    // Egress-friendly background polling every 45 seconds while tab is visible & active (instant refresh on job completion via dataVersion)
+    // Egress-friendly background polling every 3 minutes while tab is visible & active
     const pollTimer = window.setInterval(() => {
       if (isActiveRef.current && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
         loadTelemetry(true);
       }
-    }, 45000);
+    }, 180000);
     return () => {
       active = false;
       window.clearInterval(pollTimer);
@@ -2187,6 +2192,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           <AllBirdsOverviewCard
             activeDates={activeDates}
             eventsByBird={eventsByBird}
+            refreshVersion={refreshKey}
             onSelectBirdDetails={(birdId, flaggedDate) => {
               setSelectedBirdId(birdId);
               if (flaggedDate) {
@@ -2246,6 +2252,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             selectedBirdId={selectedBird.id}
             selectedBirdName={selectedBird.name}
             activeDates={Array.from(new Set(filteredIntervals.map((iv) => iv.date))).sort()}
+            refreshVersion={refreshKey}
             activeRangeDescription={
               dateFilterMode === 'single' && singleDate
                 ? formatLongDay(singleDate)

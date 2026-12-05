@@ -14,6 +14,40 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export const maxDuration = 30;
 
+// Server-side in-memory caches to keep Vercel invocations fast and Supabase Storage egress minimal.
+const RESPONSE_CACHE_TTL_MS = 60 * 1000; // 60s per exact datesKey
+const FILE_TEXT_CACHE_TTL_MS = 120 * 1000; // 2m per individual behavior_summary/frame_log file
+
+interface CachedHourlyResponse {
+  ts: number;
+  payload: {
+    success: true;
+    dates: string[];
+    hours: HourlyBehaviorLogRow[];
+    days: DailyBehaviorLogRow[];
+  };
+}
+const responseCache = new Map<string, CachedHourlyResponse>();
+const fileTextCache = new Map<string, { ts: number; text: string }>();
+
+function getCachedFileText(key: string): string | null {
+  const hit = fileTextCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.ts > FILE_TEXT_CACHE_TTL_MS) {
+    fileTextCache.delete(key);
+    return null;
+  }
+  return hit.text;
+}
+
+function setCachedFileText(key: string, text: string): void {
+  if (fileTextCache.size > 300) {
+    const oldestKey = fileTextCache.keys().next().value;
+    if (oldestKey) fileTextCache.delete(oldestKey);
+  }
+  fileTextCache.set(key, { ts: Date.now(), text });
+}
+
 const BIRD_LABEL_TO_ID: Record<string, string> = {
   'Hen1 (Yellow)': 'hen1_yellow',
   'Hen2 (Blue)': 'hen2_blue',
@@ -153,6 +187,7 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url);
+  const forceRefresh = searchParams.get('refresh') === 'true';
   const rawDates = (searchParams.get('dates') || searchParams.get('date') || '').trim();
   const targetDates = Array.from(
     new Set(
@@ -165,6 +200,21 @@ export async function GET(req: NextRequest) {
 
   if (targetDates.length === 0) {
     return NextResponse.json({ error: 'Invalid or missing date/dates (YYYY-MM-DD)' }, { status: 400 });
+  }
+
+  const cacheKey = targetDates.join(',');
+  if (!forceRefresh) {
+    const cached = responseCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < RESPONSE_CACHE_TTL_MS) {
+      return NextResponse.json(cached.payload, {
+        headers: {
+          'Cache-Control': 'private, max-age=30, stale-while-revalidate=60',
+          'X-ChickenSee-Cache': 'HIT',
+        },
+      });
+    }
+  } else {
+    responseCache.delete(cacheKey);
   }
   const targetDateSet = new Set(targetDates);
 
@@ -242,15 +292,16 @@ export async function GET(req: NextRequest) {
     console.warn(`[behavior-results/hourly] Cloud listing failed:`, err);
   }
 
-  // Download summaries in parallel batches of 12
+  // Download summaries in parallel batches of 12 (reusing 2-minute per-file cache to avoid repeat Supabase egress)
   const entries = Array.from(sources.entries());
   const downloaded: Array<{ vid: string; date: string; hour: number; rawText: string | null }> = [];
   for (let i = 0; i < entries.length; i += 12) {
     const batch = entries.slice(i, i + 12);
     const batchRes = await Promise.all(
       batch.map(async ([vid, meta]) => {
-        let rawText: string | null = null;
-        if (meta.localPath && fs.existsSync(meta.localPath)) {
+        const fileCacheKey = meta.summaryCloudKey || meta.frameLogCloudKey || meta.localPath || vid;
+        let rawText: string | null = !forceRefresh ? getCachedFileText(fileCacheKey) : null;
+        if (!rawText && meta.localPath && fs.existsSync(meta.localPath)) {
           try {
             rawText = fs.readFileSync(meta.localPath, 'utf-8');
           } catch {}
@@ -265,6 +316,7 @@ export async function GET(req: NextRequest) {
             rawText = await (await downloadStorageFile(meta.frameLogCloudKey)).text();
           } catch {}
         }
+        if (rawText) setCachedFileText(fileCacheKey, rawText);
         return { vid, date: meta.date, hour: meta.hour, rawText };
       }),
     );
@@ -464,17 +516,24 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  return NextResponse.json(
-    {
-      success: true,
-      dates: targetDates,
-      hours,
-      days,
+  const payload = {
+    success: true as const,
+    dates: targetDates,
+    hours,
+    days,
+  };
+  if (responseCache.size > 60) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey) responseCache.delete(oldestKey);
+  }
+  responseCache.set(cacheKey, { ts: Date.now(), payload });
+
+  return NextResponse.json(payload, {
+    headers: {
+      'Cache-Control': forceRefresh
+        ? 'no-store, no-cache, must-revalidate'
+        : 'private, max-age=30, stale-while-revalidate=60',
+      'X-ChickenSee-Cache': 'MISS',
     },
-    {
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-      },
-    },
-  );
+  });
 }
