@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Info, Thermometer, Droplets, Wind, Volume2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, RefreshCw, Thermometer, Droplets, Wind, Volume2 } from 'lucide-react';
 import type { DailyBehaviorLogRow, HourlyBirdMetrics } from '@/app/api/behavior-results/hourly/route';
 import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
 import {
@@ -19,6 +19,7 @@ interface PotentialStressReasonCardProps {
   humidityPct: number | null;
   ammoniaPpm: number | null;
   soundDb: number | null;
+  parentLoading?: boolean;
   refreshVersion?: number;
 }
 
@@ -44,6 +45,7 @@ export default function PotentialStressReasonCard({
   humidityPct,
   ammoniaPpm,
   soundDb,
+  parentLoading = false,
   refreshVersion = 0,
 }: PotentialStressReasonCardProps) {
   const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
@@ -118,7 +120,17 @@ export default function PotentialStressReasonCard({
     return { hasSufficientData: sufficient, analysis: res };
   }, [dayRows, selectedBirdId, selectedBirdName, tempC, humidityPct, ammoniaPpm, soundDb]);
 
-  if (loading || !datesKey) return null;
+  if (parentLoading || loading) {
+    return (
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm">
+        <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+          <RefreshCw className="h-4 w-4 animate-spin text-orange-500" />
+          <span>Evaluating potential stress-related behavior…</span>
+        </div>
+      </div>
+    );
+  }
+  if (!datesKey) return null;
 
   const isStress = hasSufficientData && analysis.hasPotentialStress;
 

@@ -19,6 +19,7 @@ interface BehaviorEventsLogCardProps {
   selectedBirdId?: string;
   sensorByDate: Record<string, SensorFallbackReading>;
   sensorByDateHour: Record<string, SensorFallbackReading>;
+  parentLoading?: boolean;
   refreshVersion?: number;
 }
 
@@ -74,6 +75,7 @@ export default function BehaviorEventsLogCard({
   selectedBirdId,
   sensorByDate,
   sensorByDateHour,
+  parentLoading = false,
   refreshVersion = 0,
 }: BehaviorEventsLogCardProps) {
   const [birdFilter, setBirdFilter] = useState<string>('all');
@@ -238,7 +240,7 @@ export default function BehaviorEventsLogCard({
           </select>
         </div>
 
-        {!loading && (
+        {!parentLoading && !loading && (
           <span className="ml-auto text-[11px] font-medium text-slate-400 tabular-nums">
             {filteredEvents.length.toLocaleString()}
             {totalEvents > events.length ? ` of ${totalEvents.toLocaleString()}` : ''}{' '}
@@ -248,7 +250,7 @@ export default function BehaviorEventsLogCard({
       </div>
 
       {/* Table */}
-      {loading ? (
+      {parentLoading || loading ? (
         <div className="flex h-48 items-center justify-center rounded-xl border border-slate-100 bg-slate-50/50">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
             <RefreshCw className="h-4 w-4 animate-spin text-orange-500" />
@@ -326,7 +328,7 @@ export default function BehaviorEventsLogCard({
       )}
 
       {/* Pagination */}
-      {!loading && filteredEvents.length > PAGE_SIZE && (
+      {!parentLoading && !loading && filteredEvents.length > PAGE_SIZE && (
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
           <span>
             Showing {(safePage - 1) * PAGE_SIZE + 1}–

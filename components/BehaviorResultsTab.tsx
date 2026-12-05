@@ -2116,6 +2116,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             activeDates={activeDates}
             eventsByBird={eventsByBird}
             sensorByDate={sensorByDate}
+            parentLoading={isLoading}
             refreshVersion={refreshKey}
             onSelectBirdDetails={(birdId, flaggedDate) => {
               setSelectedBirdId(birdId);
@@ -2203,12 +2204,14 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             humidityPct={avgHumPct}
             ammoniaPpm={avgNh3Ppm}
             soundDb={avgSoundDb}
+            parentLoading={isLoading}
             refreshVersion={refreshKey}
           />
           <HourlyBehaviorLogsCard
             selectedBirdId={selectedBird.id}
             selectedBirdName={selectedBird.name}
             activeDates={detailedDates}
+            parentLoading={isLoading}
             refreshVersion={refreshKey}
             activeRangeDescription={rangeDesc}
           />
@@ -2931,6 +2934,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             selectedBirdId={selectedBirdId}
             sensorByDate={sensorByDate}
             sensorByDateHour={sensorByDateHour}
+            parentLoading={isLoading}
             refreshVersion={refreshKey}
           />
         );

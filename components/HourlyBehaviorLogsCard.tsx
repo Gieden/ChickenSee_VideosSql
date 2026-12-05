@@ -15,6 +15,7 @@ interface HourlyBehaviorLogsCardProps {
   selectedBirdName: string;
   activeDates: string[];
   activeRangeDescription?: string;
+  parentLoading?: boolean;
   refreshVersion?: number;
 }
 
@@ -54,6 +55,7 @@ export default function HourlyBehaviorLogsCard({
   selectedBirdName,
   activeDates,
   activeRangeDescription,
+  parentLoading = false,
   refreshVersion = 0,
 }: HourlyBehaviorLogsCardProps) {
   const isMultiDay = activeDates.length > 1;
@@ -237,7 +239,7 @@ export default function HourlyBehaviorLogsCard({
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-6">
       {/* Top Bird Behavior Summary Block (No date sorter — synced with main filter) */}
-      {!loading && !error && overallSummary && (
+      {!parentLoading && !loading && !error && overallSummary && (
         <div className="space-y-4 border-b border-slate-100 pb-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h3 className="text-base font-bold text-slate-900 tracking-tight">
@@ -424,7 +426,7 @@ export default function HourlyBehaviorLogsCard({
       </div>
 
       {/* Table */}
-      {loading ? (
+      {parentLoading || loading ? (
         <div className="flex h-48 items-center justify-center rounded-xl border border-slate-100 bg-slate-50/50">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
             <RefreshCw className="h-4 w-4 animate-spin text-orange-500" />

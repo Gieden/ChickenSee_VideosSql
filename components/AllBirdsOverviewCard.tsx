@@ -29,6 +29,7 @@ interface AllBirdsOverviewCardProps {
   activeDates: string[];
   eventsByBird: Record<string, number>;
   sensorByDate?: Record<string, SensorFallbackReading>;
+  parentLoading?: boolean;
   refreshVersion?: number;
   onSelectBirdDetails: (birdId: string, flaggedDate?: string | null) => void;
 }
@@ -51,6 +52,7 @@ export default function AllBirdsOverviewCard({
   activeDates,
   eventsByBird,
   sensorByDate = {},
+  parentLoading = false,
   refreshVersion = 0,
   onSelectBirdDetails,
 }: AllBirdsOverviewCardProps) {
@@ -191,7 +193,7 @@ export default function AllBirdsOverviewCard({
         </p>
       </div>
 
-      {loading ? (
+      {parentLoading || loading ? (
         <div className="flex h-44 items-center justify-center rounded-xl border border-slate-100 bg-slate-50/50">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
             <RefreshCw className="h-4 w-4 animate-spin text-orange-500" />
