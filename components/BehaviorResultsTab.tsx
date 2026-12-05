@@ -20,7 +20,7 @@ import {
   Volume2,
 } from 'lucide-react';
 
-import RangeAwareDatePicker from '@/components/RangeAwareDatePicker';
+import RangeAwareDatePicker, { SpecificDayCalendarModal } from '@/components/RangeAwareDatePicker';
 import HourlyBehaviorLogsCard from '@/components/HourlyBehaviorLogsCard';
 import AllBirdsOverviewCard from '@/components/AllBirdsOverviewCard';
 import { clearHourlyBehaviorClientCache } from '@/lib/hourly-behavior-client';
@@ -654,6 +654,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
   const [dateFilterMode, setDateFilterMode] = useState<'preset' | 'single' | 'range'>('preset');
   const [selectedPreset, setSelectedPreset] = useState<string>('all');
   const [singleDate, setSingleDate] = useState<IsoDate | null>(null);
+  const [specificDayModalOpen, setSpecificDayModalOpen] = useState<boolean>(false);
   const [rangeStart, setRangeStart] = useState<IsoDate | null>('2026-11-01');
   const [rangeEnd, setRangeEnd] = useState<IsoDate | null>('2026-11-09');
   const [clockAnchor, setClockAnchor] = useState<IsoDate>(() => todayIso());
@@ -2001,18 +2002,18 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             </button>
             <button
               type="button"
-              onClick={() => {
-                setDateFilterMode('single');
-                if (!singleDate || !recordedLookup.has(singleDate)) {
-                  setSingleDate(latestRecorded);
-                }
-              }}
+              onClick={() => setSpecificDayModalOpen(true)}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${dateFilterMode === 'single'
                 ? 'bg-orange-600 text-white shadow-sm'
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
             >
-              Specific Day
+              <Calendar className="h-3.5 w-3.5" />
+              <span>
+                {dateFilterMode === 'single' && singleDate
+                  ? `Specific Day · ${formatShortDay(singleDate)}`
+                  : 'Specific Day'}
+              </span>
             </button>
             <button
               type="button"
@@ -2031,20 +2032,20 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           </div>
         </div>
 
-        {/* Date Pickers for Single Day or Custom Range */}
-        {dateFilterMode === 'single' && (
-          <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3">
-            <RangeAwareDatePicker
-              label="Specific day"
-              value={singleDate ?? ''}
-              onChange={(date) => setSingleDate(date)}
-              selectableDates={recordedDates}
-              minSelectable={earliestRecorded}
-              maxSelectable={latestRecorded}
-              hint="Select a recorded day to inspect."
-            />
-          </div>
-        )}
+        {/* Specific Day Calendar Modal */}
+        <SpecificDayCalendarModal
+          open={specificDayModalOpen}
+          value={singleDate ?? latestRecorded}
+          onSelect={(date) => {
+            setSingleDate(date);
+            setDateFilterMode('single');
+            setSpecificDayModalOpen(false);
+          }}
+          onClose={() => setSpecificDayModalOpen(false)}
+          selectableDates={recordedDates}
+          minSelectable={earliestRecorded}
+          maxSelectable={latestRecorded}
+        />
 
         {dateFilterMode === 'range' && (
           <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3">
