@@ -8,6 +8,7 @@ import type {
   HourlyBirdMetrics,
 } from '@/app/api/behavior-results/hourly/route';
 import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
+import { evaluateBirdBehaviors } from '@/lib/behavioral-thresholds';
 
 interface HourlyBehaviorLogsCardProps {
   selectedBirdId: string;
@@ -123,10 +124,18 @@ export default function HourlyBehaviorLogsCard({
     }
     if (activeMetrics.length === 0) return null;
 
+    const avgRaw = (fn: (m: HourlyBirdMetrics) => number) =>
+      activeMetrics.reduce((s, m) => s + fn(m), 0) / activeMetrics.length;
     const avg1 = (fn: (m: HourlyBirdMetrics) => number) =>
-      Math.round((activeMetrics.reduce((s, m) => s + fn(m), 0) / activeMetrics.length) * 10) / 10;
+      Math.round(avgRaw(fn) * 10) / 10;
     const avgInt = (fn: (m: HourlyBirdMetrics) => number) =>
       Math.round(activeMetrics.reduce((s, m) => s + fn(m), 0) / activeMetrics.length);
+
+    const totalValidS = activeMetrics.reduce((s, m) => s + (m.validObservationS || 0), 0);
+    const exactRatio = (secFn: (m: HourlyBirdMetrics) => number, pctFn: (m: HourlyBirdMetrics) => number) =>
+      totalValidS > 0
+        ? (activeMetrics.reduce((s, m) => s + secFn(m), 0) / totalValidS) * 100
+        : avgRaw(pctFn);
 
     const feedingPct = avg1((m) => m.feedingPct);
     const drinkingPct = avg1((m) => m.drinkingPct);
@@ -138,11 +147,21 @@ export default function HourlyBehaviorLogsCard({
     const isolationS = avgInt((m) => m.isolationS);
     const reducedMovementS = avgInt((m) => m.reducedMovementS);
 
-    const isolationAbove = isolationPct >= 25.0;
-    const reducedMovementAbove = reducedMovementPct >= 40.0;
-    const flaggedNames: string[] = [];
-    if (isolationAbove) flaggedNames.push('Isolation');
-    if (reducedMovementAbove) flaggedNames.push('Reduced movement');
+    // Evaluate against individual Table 4.3 P5/P95 thresholds using exact unrounded ratios
+    const evalRes = evaluateBirdBehaviors(selectedBirdId, {
+      feedingPct: exactRatio((m) => m.feedingS, (m) => m.feedingPct),
+      drinkingPct: exactRatio((m) => m.drinkingS, (m) => m.drinkingPct),
+      isolationPct: exactRatio((m) => m.isolationS, (m) => m.isolationPct),
+      reducedMovementPct: exactRatio((m) => m.reducedMovementS, (m) => m.reducedMovementPct),
+    });
+
+    const belowNames: string[] = [];
+    if (evalRes.feedingBelowNormal) belowNames.push('Feeding');
+    if (evalRes.drinkingBelowNormal) belowNames.push('Drinking');
+    const aboveNames: string[] = [];
+    if (evalRes.isolationAboveNormal) aboveNames.push('Isolation');
+    if (evalRes.reducedMovementAboveNormal) aboveNames.push('Reduced movement');
+    const flaggedNames = [...belowNames, ...aboveNames];
 
     return {
       feedingPct,
@@ -153,8 +172,13 @@ export default function HourlyBehaviorLogsCard({
       drinkingS,
       isolationS,
       reducedMovementS,
-      isolationAbove,
-      reducedMovementAbove,
+      feedingBelow: evalRes.feedingBelowNormal,
+      drinkingBelow: evalRes.drinkingBelowNormal,
+      isolationAbove: evalRes.isolationAboveNormal,
+      reducedMovementAbove: evalRes.reducedMovementAboveNormal,
+      threshold: evalRes.threshold,
+      belowNames,
+      aboveNames,
       flaggedNames,
     };
   }, [isMultiDay, dayRows, hourRows, selectedBirdId]);
@@ -163,7 +187,7 @@ export default function HourlyBehaviorLogsCard({
     metrics: HourlyBirdMetrics | undefined,
     pctKey: 'feedingPct' | 'drinkingPct' | 'isolationPct' | 'reducedMovementPct',
     secKey: 'feedingS' | 'drinkingS' | 'isolationS' | 'reducedMovementS',
-    aboveNormal?: boolean,
+    flagState?: 'above' | 'below' | null,
   ) => {
     if (!metrics) {
       return <span className="text-slate-400">—</span>;
@@ -175,9 +199,14 @@ export default function HourlyBehaviorLogsCard({
     return (
       <span className="inline-flex flex-wrap items-center gap-2">
         <span className="font-medium text-slate-800 tabular-nums">{text}</span>
-        {aboveNormal && (
+        {flagState === 'above' && (
           <span className="inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
             Above normal
+          </span>
+        )}
+        {flagState === 'below' && (
+          <span className="inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+            Below normal
           </span>
         )}
       </span>
@@ -224,17 +253,28 @@ export default function HourlyBehaviorLogsCard({
                 {selectedBirdName}
               </h3>
               <p className="mt-0.5 text-xs text-slate-600">
-                {overallSummary.flaggedNames.length === 2 ? (
-                  <>
-                    <span className="font-bold text-slate-800">Isolation</span> and{' '}
-                    <span className="font-bold text-slate-800">Reduced movement</span> are above normal range. Feeding and drinking is normal.
-                  </>
-                ) : overallSummary.flaggedNames.length === 1 ? (
-                  <>
-                    <span className="font-bold text-slate-800">{overallSummary.flaggedNames[0]}</span> is above normal range. Other monitored behaviors are normal.
-                  </>
-                ) : (
+                {overallSummary.flaggedNames.length === 0 ? (
                   <>All monitored behaviors (feeding, drinking, isolation, and movement) are within normal range.</>
+                ) : (
+                  <>
+                    {overallSummary.belowNames.length > 0 && (
+                      <>
+                        <span className="font-bold text-slate-800">
+                          {overallSummary.belowNames.join(' and ')}
+                        </span>{' '}
+                        {overallSummary.belowNames.length === 1 ? 'is' : 'are'} at or below baseline (P5).{' '}
+                      </>
+                    )}
+                    {overallSummary.aboveNames.length > 0 && (
+                      <>
+                        <span className="font-bold text-slate-800">
+                          {overallSummary.aboveNames.join(' and ')}
+                        </span>{' '}
+                        {overallSummary.aboveNames.length === 1 ? 'is' : 'are'} above baseline (P95).{' '}
+                      </>
+                    )}
+                    Other monitored behaviors are within normal range.
+                  </>
                 )}
               </p>
             </div>
@@ -253,33 +293,60 @@ export default function HourlyBehaviorLogsCard({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {/* Time feeding */}
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4">
+            <div
+              title={`Lower baseline threshold (P5): ≤ ${overallSummary.threshold.feedingAtOrBelowPct.toFixed(3)}%`}
+              className={`rounded-xl border p-4 ${
+                overallSummary.feedingBelow
+                  ? 'border-amber-200/90 bg-amber-50/50'
+                  : 'border-slate-200/80 bg-slate-50/40'
+              }`}
+            >
               <p className="text-xs font-medium text-slate-500">Time feeding</p>
               <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
                 {unitMode === 'percent'
                   ? `${overallSummary.feedingPct.toFixed(1)} %`
                   : formatDurationCompact(overallSummary.feedingS)}
               </p>
-              <span className="mt-2 inline-flex items-center rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                Normal
-              </span>
+              {overallSummary.feedingBelow ? (
+                <span className="mt-2 inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Below normal range
+                </span>
+              ) : (
+                <span className="mt-2 inline-flex items-center rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Normal
+                </span>
+              )}
             </div>
 
             {/* Time drinking */}
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4">
+            <div
+              title={`Lower baseline threshold (P5): ≤ ${overallSummary.threshold.drinkingAtOrBelowPct.toFixed(3)}%`}
+              className={`rounded-xl border p-4 ${
+                overallSummary.drinkingBelow
+                  ? 'border-amber-200/90 bg-amber-50/50'
+                  : 'border-slate-200/80 bg-slate-50/40'
+              }`}
+            >
               <p className="text-xs font-medium text-slate-500">Time drinking</p>
               <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
                 {unitMode === 'percent'
                   ? `${overallSummary.drinkingPct.toFixed(1)} %`
                   : formatDurationCompact(overallSummary.drinkingS)}
               </p>
-              <span className="mt-2 inline-flex items-center rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                Normal
-              </span>
+              {overallSummary.drinkingBelow ? (
+                <span className="mt-2 inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Below normal range
+                </span>
+              ) : (
+                <span className="mt-2 inline-flex items-center rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Normal
+                </span>
+              )}
             </div>
 
             {/* Time isolated */}
             <div
+              title={`Upper baseline threshold (P95): > ${overallSummary.threshold.isolationAbovePct.toFixed(3)}%`}
               className={`rounded-xl border p-4 ${
                 overallSummary.isolationAbove
                   ? 'border-amber-200/90 bg-amber-50/50'
@@ -305,6 +372,7 @@ export default function HourlyBehaviorLogsCard({
 
             {/* Time reduced movement */}
             <div
+              title={`Upper baseline threshold (P95): > ${overallSummary.threshold.inactivityAbovePct.toFixed(3)}%`}
               className={`rounded-xl border p-4 ${
                 overallSummary.reducedMovementAbove
                   ? 'border-amber-200/90 bg-amber-50/50'
@@ -330,7 +398,7 @@ export default function HourlyBehaviorLogsCard({
           </div>
 
           <p className="text-[11px] text-slate-500">
-            Based on recorded hourly behavior logs of selected date range. These are signs to check, not a diagnosis.
+            Thresholds ({overallSummary.threshold.shortId}): Feeding ≤ {overallSummary.threshold.feedingAtOrBelowPct.toFixed(3)}%, Drinking ≤ {overallSummary.threshold.drinkingAtOrBelowPct.toFixed(3)}%, Isolation &gt; {overallSummary.threshold.isolationAbovePct.toFixed(3)}%, Inactivity &gt; {overallSummary.threshold.inactivityAbovePct.toFixed(3)}%. Deviations are statistical signs to check, not a diagnosis.
           </p>
         </div>
       )}
@@ -416,17 +484,27 @@ export default function HourlyBehaviorLogsCard({
                           {formatDateMedium(row.date)}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          {renderMetricValue(metrics, 'feedingPct', 'feedingS')}
+                          {renderMetricValue(
+                            metrics,
+                            'feedingPct',
+                            'feedingS',
+                            metrics?.feedingBelowNormal ? 'below' : null,
+                          )}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          {renderMetricValue(metrics, 'drinkingPct', 'drinkingS')}
+                          {renderMetricValue(
+                            metrics,
+                            'drinkingPct',
+                            'drinkingS',
+                            metrics?.drinkingBelowNormal ? 'below' : null,
+                          )}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           {renderMetricValue(
                             metrics,
                             'isolationPct',
                             'isolationS',
-                            metrics?.isolationAboveNormal,
+                            metrics?.isolationAboveNormal ? 'above' : null,
                           )}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
@@ -434,7 +512,7 @@ export default function HourlyBehaviorLogsCard({
                             metrics,
                             'reducedMovementPct',
                             'reducedMovementS',
-                            metrics?.reducedMovementAboveNormal,
+                            metrics?.reducedMovementAboveNormal ? 'above' : null,
                           )}
                         </td>
                         <td className="py-3 pl-3 text-right sm:text-left whitespace-nowrap">
@@ -470,17 +548,27 @@ export default function HourlyBehaviorLogsCard({
                               {row?.hourLabel || formatHourFallback(h)}
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
-                              {renderMetricValue(metrics, 'feedingPct', 'feedingS')}
+                              {renderMetricValue(
+                                metrics,
+                                'feedingPct',
+                                'feedingS',
+                                metrics?.feedingBelowNormal ? 'below' : null,
+                              )}
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
-                              {renderMetricValue(metrics, 'drinkingPct', 'drinkingS')}
+                              {renderMetricValue(
+                                metrics,
+                                'drinkingPct',
+                                'drinkingS',
+                                metrics?.drinkingBelowNormal ? 'below' : null,
+                              )}
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
                               {renderMetricValue(
                                 metrics,
                                 'isolationPct',
                                 'isolationS',
-                                metrics?.isolationAboveNormal,
+                                metrics?.isolationAboveNormal ? 'above' : null,
                               )}
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
@@ -488,7 +576,7 @@ export default function HourlyBehaviorLogsCard({
                                 metrics,
                                 'reducedMovementPct',
                                 'reducedMovementS',
-                                metrics?.reducedMovementAboveNormal,
+                                metrics?.reducedMovementAboveNormal ? 'above' : null,
                               )}
                             </td>
                             <td className="py-3 pl-3 text-right sm:text-left whitespace-nowrap">

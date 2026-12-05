@@ -9,6 +9,7 @@ import {
   resolveStrictBirdDef,
   SHORT_ID_TO_CANONICAL_LABEL,
 } from '@/lib/strict-identity-transfer';
+import { evaluateBirdBehaviors } from '@/lib/behavioral-thresholds';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -93,8 +94,10 @@ const DESIGNATED_BIRD_IDS = [
 export interface HourlyBirdMetrics {
   feedingPct: number;
   feedingS: number;
+  feedingBelowNormal: boolean;
   drinkingPct: number;
   drinkingS: number;
+  drinkingBelowNormal: boolean;
   isolationPct: number;
   isolationS: number;
   isolationAboveNormal: boolean;
@@ -151,31 +154,45 @@ function round1(val: number): number {
   return Math.round(Math.max(0, Math.min(100, val)) * 10) / 10;
 }
 
-function finalizeBirdAccum(acc: BirdAccum, dayDivisor = 1): HourlyBirdMetrics {
+function finalizeBirdAccum(birdId: string, acc: BirdAccum, dayDivisor = 1): HourlyBirdMetrics {
   const denom = acc.validObsS > 0 ? acc.validObsS : acc.windowS > 0 ? acc.windowS : 3600;
   const safeDiv = Math.max(1, dayDivisor);
-  const avgOrRatio = (vals: number[], seconds: number) => {
-    if (acc.validObsS > 0) return round1((seconds / denom) * 100);
-    if (vals.length > 0) return round1(vals.reduce((a, b) => a + b, 0) / vals.length);
-    return round1((seconds / denom) * 100);
+  const rawPct = (vals: number[], seconds: number) => {
+    const val =
+      acc.validObsS > 0
+        ? (seconds / denom) * 100
+        : vals.length > 0
+          ? vals.reduce((a, b) => a + b, 0) / vals.length
+          : (seconds / denom) * 100;
+    return Math.max(0, Math.min(100, val));
   };
 
-  const feedingPct = avgOrRatio(acc.feedPctVals, acc.feedingS);
-  const drinkingPct = avgOrRatio(acc.drinkPctVals, acc.drinkingS);
-  const isolationPct = avgOrRatio(acc.isoPctVals, acc.isolationS);
-  const reducedMovementPct = avgOrRatio(acc.locoPctVals, acc.inactivityS);
+  const feedingRaw = rawPct(acc.feedPctVals, acc.feedingS);
+  const drinkingRaw = rawPct(acc.drinkPctVals, acc.drinkingS);
+  const isolationRaw = rawPct(acc.isoPctVals, acc.isolationS);
+  const reducedMovementRaw = rawPct(acc.locoPctVals, acc.inactivityS);
+
+  // Evaluate against exact Table 4.3 P5/P95 individual thresholds using unrounded percentages
+  const evalFlags = evaluateBirdBehaviors(birdId, {
+    feedingPct: feedingRaw,
+    drinkingPct: drinkingRaw,
+    isolationPct: isolationRaw,
+    reducedMovementPct: reducedMovementRaw,
+  });
 
   return {
-    feedingPct,
+    feedingPct: round1(feedingRaw),
     feedingS: Math.round(acc.feedingS / safeDiv),
-    drinkingPct,
+    feedingBelowNormal: evalFlags.feedingBelowNormal,
+    drinkingPct: round1(drinkingRaw),
     drinkingS: Math.round(acc.drinkingS / safeDiv),
-    isolationPct,
+    drinkingBelowNormal: evalFlags.drinkingBelowNormal,
+    isolationPct: round1(isolationRaw),
     isolationS: Math.round(acc.isolationS / safeDiv),
-    isolationAboveNormal: isolationPct >= 25.0,
-    reducedMovementPct,
+    isolationAboveNormal: evalFlags.isolationAboveNormal,
+    reducedMovementPct: round1(reducedMovementRaw),
     reducedMovementS: Math.round(acc.inactivityS / safeDiv),
-    reducedMovementAboveNormal: reducedMovementPct >= 40.0,
+    reducedMovementAboveNormal: evalFlags.reducedMovementAboveNormal,
     validObservationS: Math.round(acc.validObsS / safeDiv),
   };
 }
@@ -440,7 +457,7 @@ export async function GET(req: NextRequest) {
     const birdsObj: Record<string, HourlyBirdMetrics> = {};
     const designatedMetrics: HourlyBirdMetrics[] = [];
     for (const [birdId, acc] of Array.from(bucket.birds.entries())) {
-      const m = finalizeBirdAccum(acc, Math.max(1, bucket.videoCount));
+      const m = finalizeBirdAccum(birdId, acc, Math.max(1, bucket.videoCount));
       birdsObj[birdId] = m;
       if ((DESIGNATED_BIRD_IDS as readonly string[]).includes(birdId)) {
         designatedMetrics.push(m);
@@ -448,23 +465,33 @@ export async function GET(req: NextRequest) {
     }
     const pool = designatedMetrics.length > 0 ? designatedMetrics : Object.values(birdsObj);
     if (pool.length > 0) {
-      const avg = (fn: (m: HourlyBirdMetrics) => number) =>
-        round1(pool.reduce((s, m) => s + fn(m), 0) / pool.length);
+      const avgRaw = (fn: (m: HourlyBirdMetrics) => number) =>
+        pool.reduce((s, m) => s + fn(m), 0) / pool.length;
       const avgInt = (fn: (m: HourlyBirdMetrics) => number) =>
         Math.round(pool.reduce((s, m) => s + fn(m), 0) / pool.length);
-      const isoPct = avg((m) => m.isolationPct);
-      const locoPct = avg((m) => m.reducedMovementPct);
+      const feedRaw = avgRaw((m) => m.feedingPct);
+      const drinkRaw = avgRaw((m) => m.drinkingPct);
+      const isoRaw = avgRaw((m) => m.isolationPct);
+      const locoRaw = avgRaw((m) => m.reducedMovementPct);
+      const allEval = evaluateBirdBehaviors('all_chicken', {
+        feedingPct: feedRaw,
+        drinkingPct: drinkRaw,
+        isolationPct: isoRaw,
+        reducedMovementPct: locoRaw,
+      });
       birdsObj['all_chicken'] = {
-        feedingPct: avg((m) => m.feedingPct),
+        feedingPct: round1(feedRaw),
         feedingS: avgInt((m) => m.feedingS),
-        drinkingPct: avg((m) => m.drinkingPct),
+        feedingBelowNormal: allEval.feedingBelowNormal,
+        drinkingPct: round1(drinkRaw),
         drinkingS: avgInt((m) => m.drinkingS),
-        isolationPct: isoPct,
+        drinkingBelowNormal: allEval.drinkingBelowNormal,
+        isolationPct: round1(isoRaw),
         isolationS: avgInt((m) => m.isolationS),
-        isolationAboveNormal: isoPct >= 25.0,
-        reducedMovementPct: locoPct,
+        isolationAboveNormal: allEval.isolationAboveNormal,
+        reducedMovementPct: round1(locoRaw),
         reducedMovementS: avgInt((m) => m.reducedMovementS),
-        reducedMovementAboveNormal: locoPct >= 40.0,
+        reducedMovementAboveNormal: allEval.reducedMovementAboveNormal,
         validObservationS: avgInt((m) => m.validObservationS),
       };
     }
