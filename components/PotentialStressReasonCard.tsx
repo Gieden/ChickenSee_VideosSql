@@ -160,16 +160,19 @@ export default function PotentialStressReasonCard({
         </div>
 
         {!hasSufficientData ? (
-          <span className="inline-flex self-start sm:self-center items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 whitespace-nowrap">
-            Insufficient data
+          <span className="inline-flex self-start sm:self-center items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-700 whitespace-nowrap">
+            <Info className="h-4 w-4 text-slate-500" />
+            <span>Insufficient Data</span>
           </span>
         ) : isStress ? (
-          <span className="inline-flex self-start sm:self-center items-center rounded-full bg-amber-100/90 px-3 py-1 text-xs font-semibold text-amber-800 whitespace-nowrap">
-            Check
+          <span className="inline-flex self-start sm:self-center items-center gap-2 rounded-xl border border-amber-300 bg-amber-100 px-4 py-2 text-sm font-bold text-amber-900 whitespace-nowrap">
+            <AlertTriangle className="h-4 w-4 text-amber-700" />
+            <span>Might Be Potential Stress-Related Behavior</span>
           </span>
         ) : (
-          <span className="inline-flex self-start sm:self-center items-center rounded-full bg-emerald-100/80 px-3 py-1 text-xs font-semibold text-emerald-700 whitespace-nowrap">
-            Normal
+          <span className="inline-flex self-start sm:self-center items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-100/90 px-4 py-2 text-sm font-bold text-emerald-800 whitespace-nowrap">
+            <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+            <span>No Potential Stress-Related Behavior</span>
           </span>
         )}
       </div>
