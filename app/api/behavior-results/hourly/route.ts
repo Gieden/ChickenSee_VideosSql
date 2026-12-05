@@ -123,6 +123,7 @@ export interface DailyBehaviorLogRow {
   date: string; // YYYY-MM-DD
   integrity: 'intact' | 'corrupted' | 'unavailable';
   videoCount: number;
+  hasSufficientData: boolean; // true only when day has >=2 consecutive AM (7-11) AND >=2 consecutive PM (12-17) hours
   birds: Record<string, HourlyBirdMetrics>;
 }
 
@@ -553,6 +554,7 @@ export async function GET(req: NextRequest) {
     const bucket = dayBuckets.get(d);
     let integrity: 'intact' | 'corrupted' | 'unavailable' = 'unavailable';
     let birdsObj: Record<string, HourlyBirdMetrics> = {};
+    let hasSufficientData = false;
     if (bucket) {
       if (bucket.hasValidData) {
         integrity = 'intact';
@@ -560,6 +562,7 @@ export async function GET(req: NextRequest) {
 
         // Compute per-hour flags for this exact date and enforce 2-consecutive AM + 2-consecutive PM rule
         const perDayHours = dayHourBuckets.get(d);
+        const validDayHours = new Set<number>();
         const feedHoursByBird = new Map<string, Set<number>>();
         const drinkHoursByBird = new Map<string, Set<number>>();
         const isoHoursByBird = new Map<string, Set<number>>();
@@ -577,6 +580,7 @@ export async function GET(req: NextRequest) {
         if (perDayHours) {
           for (const [hr, dhBucket] of Array.from(perDayHours.entries())) {
             if (!dhBucket.hasValidData) continue;
+            validDayHours.add(hr);
             const hrBirds = buildBirdsSummary(dhBucket);
             for (const [bId, m] of Object.entries(hrBirds)) {
               if (m.feedingBelowNormal) addFlagHour(feedHoursByBird, bId, hr);
@@ -586,6 +590,8 @@ export async function GET(req: NextRequest) {
             }
           }
         }
+
+        hasSufficientData = hasConsecutiveMorningAndAfternoon(validDayHours);
 
         for (const [bId, metrics] of Object.entries(birdsObj)) {
           metrics.feedingBelowNormal = hasConsecutiveMorningAndAfternoon(
@@ -609,6 +615,7 @@ export async function GET(req: NextRequest) {
       date: d,
       integrity,
       videoCount: bucket?.videoCount || 0,
+      hasSufficientData,
       birds: birdsObj,
     };
   });

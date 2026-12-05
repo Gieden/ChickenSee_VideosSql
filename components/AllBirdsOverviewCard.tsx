@@ -39,6 +39,7 @@ interface ComputedBirdRow {
   isolationPct: number | null;
   reducedMovementPct: number | null;
   events: number;
+  hasSufficientData: boolean;
   needsCheck: boolean;
   flaggedDate: string | null;
 }
@@ -94,11 +95,11 @@ export default function AllBirdsOverviewCard({
 
   const rows: ComputedBirdRow[] = useMemo(() => {
     const computed = ORDERED_FLOCK.map((bird) => {
-      const metricsList: Array<{ date: string; m: HourlyBirdMetrics }> = [];
+      const metricsList: Array<{ date: string; hasSufficientData: boolean; m: HourlyBirdMetrics }> = [];
       for (const day of dayRows) {
         if (day.integrity !== 'intact') continue;
         const m = day.birds[bird.id];
-        if (m) metricsList.push({ date: day.date, m });
+        if (m) metricsList.push({ date: day.date, hasSufficientData: Boolean(day.hasSufficientData), m });
       }
 
       const events = eventsByBird[bird.id] || 0;
@@ -110,10 +111,13 @@ export default function AllBirdsOverviewCard({
           isolationPct: null,
           reducedMovementPct: null,
           events,
+          hasSufficientData: false,
           needsCheck: false,
           flaggedDate: null,
         };
       }
+
+      const hasSufficientData = metricsList.some((item) => item.hasSufficientData);
 
       const avgRaw = (fn: (m: HourlyBirdMetrics) => number) =>
         metricsList.reduce((s, item) => s + fn(item.m), 0) / metricsList.length;
@@ -147,7 +151,7 @@ export default function AllBirdsOverviewCard({
         }
       }
 
-      const needsCheck = bestFlaggedDate !== null;
+      const needsCheck = hasSufficientData && bestFlaggedDate !== null;
 
       return {
         ...bird,
@@ -156,6 +160,7 @@ export default function AllBirdsOverviewCard({
         isolationPct,
         reducedMovementPct,
         events,
+        hasSufficientData,
         needsCheck,
         flaggedDate: bestFlaggedDate,
       };
@@ -231,7 +236,14 @@ export default function AllBirdsOverviewCard({
                     {row.events.toLocaleString()}
                   </td>
                   <td className="py-3.5 pl-3 pr-4 text-center whitespace-nowrap">
-                    {row.needsCheck ? (
+                    {!row.hasSufficientData ? (
+                      <span
+                        title="Requires at least 2 consecutive Morning (7 AM–12 PM) and 2 consecutive Afternoon (12 PM–5 PM) hours"
+                        className="inline-flex items-center justify-center rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"
+                      >
+                        Insufficient data
+                      </span>
+                    ) : row.needsCheck ? (
                       <button
                         type="button"
                         onClick={(e) => {

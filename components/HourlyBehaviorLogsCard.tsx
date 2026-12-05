@@ -144,18 +144,20 @@ export default function HourlyBehaviorLogsCard({
     // Day-level flagging basis: strictly requires 2 consecutive abnormal hours in Morning (7 AM–12 PM)
     // AND 2 consecutive abnormal hours in Afternoon (12 PM–5 PM) on at least one day in the selected range.
     const activeDayMetrics: HourlyBirdMetrics[] = [];
+    let hasSufficientData = false;
     for (const d of dayRows) {
       if (d.integrity !== 'intact') continue;
+      if (d.hasSufficientData) hasSufficientData = true;
       const dm =
         d.birds[selectedBirdId] ||
         (selectedBirdId === 'all_chicken' ? d.birds['all_chicken'] : undefined);
       if (dm) activeDayMetrics.push(dm);
     }
 
-    const feedingBelow = activeDayMetrics.some((m) => m.feedingBelowNormal);
-    const drinkingBelow = activeDayMetrics.some((m) => m.drinkingBelowNormal);
-    const isolationAbove = activeDayMetrics.some((m) => m.isolationAboveNormal);
-    const reducedMovementAbove = activeDayMetrics.some((m) => m.reducedMovementAboveNormal);
+    const feedingBelow = hasSufficientData && activeDayMetrics.some((m) => m.feedingBelowNormal);
+    const drinkingBelow = hasSufficientData && activeDayMetrics.some((m) => m.drinkingBelowNormal);
+    const isolationAbove = hasSufficientData && activeDayMetrics.some((m) => m.isolationAboveNormal);
+    const reducedMovementAbove = hasSufficientData && activeDayMetrics.some((m) => m.reducedMovementAboveNormal);
     const threshold = getBirdBehavioralThreshold(selectedBirdId);
 
     const belowNames: string[] = [];
@@ -175,6 +177,7 @@ export default function HourlyBehaviorLogsCard({
       drinkingS,
       isolationS,
       reducedMovementS,
+      hasSufficientData,
       feedingBelow,
       drinkingBelow,
       isolationAbove,
@@ -256,7 +259,11 @@ export default function HourlyBehaviorLogsCard({
                 {selectedBirdName}
               </h3>
               <p className="mt-0.5 text-xs text-slate-600">
-                {overallSummary.flaggedNames.length === 0 ? (
+                {!overallSummary.hasSufficientData ? (
+                  <>
+                    Insufficient hourly coverage to evaluate normal vs. abnormal status (requires at least 2 consecutive hours in Morning 7 AM–12 PM and 2 consecutive hours in Afternoon 12 PM–5 PM).
+                  </>
+                ) : overallSummary.flaggedNames.length === 0 ? (
                   <>All monitored behaviors (feeding, drinking, isolation, and movement) are within normal range.</>
                 ) : (
                   <>
@@ -282,7 +289,11 @@ export default function HourlyBehaviorLogsCard({
               </p>
             </div>
 
-            {overallSummary.flaggedNames.length > 0 ? (
+            {!overallSummary.hasSufficientData ? (
+              <span className="inline-flex self-start items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 whitespace-nowrap">
+                Insufficient data
+              </span>
+            ) : overallSummary.flaggedNames.length > 0 ? (
               <span className="inline-flex self-start items-center rounded-full bg-amber-100/90 px-3 py-1 text-xs font-semibold text-amber-800 whitespace-nowrap">
                 {overallSummary.flaggedNames.length}{' '}
                 {overallSummary.flaggedNames.length === 1 ? 'item' : 'items'} to check
@@ -310,7 +321,11 @@ export default function HourlyBehaviorLogsCard({
                   ? `${overallSummary.feedingPct.toFixed(1)} %`
                   : formatDurationCompact(overallSummary.feedingS)}
               </p>
-              {overallSummary.feedingBelow ? (
+              {!overallSummary.hasSufficientData ? (
+                <span className="mt-2 inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  Insufficient data
+                </span>
+              ) : overallSummary.feedingBelow ? (
                 <span className="mt-2 inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
                   Below normal range
                 </span>
@@ -336,7 +351,11 @@ export default function HourlyBehaviorLogsCard({
                   ? `${overallSummary.drinkingPct.toFixed(1)} %`
                   : formatDurationCompact(overallSummary.drinkingS)}
               </p>
-              {overallSummary.drinkingBelow ? (
+              {!overallSummary.hasSufficientData ? (
+                <span className="mt-2 inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  Insufficient data
+                </span>
+              ) : overallSummary.drinkingBelow ? (
                 <span className="mt-2 inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
                   Below normal range
                 </span>
@@ -362,7 +381,11 @@ export default function HourlyBehaviorLogsCard({
                   ? `${overallSummary.isolationPct.toFixed(1)} %`
                   : formatDurationCompact(overallSummary.isolationS)}
               </p>
-              {overallSummary.isolationAbove ? (
+              {!overallSummary.hasSufficientData ? (
+                <span className="mt-2 inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  Insufficient data
+                </span>
+              ) : overallSummary.isolationAbove ? (
                 <span className="mt-2 inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
                   Above normal range
                 </span>
@@ -388,7 +411,11 @@ export default function HourlyBehaviorLogsCard({
                   ? `${overallSummary.reducedMovementPct.toFixed(1)} %`
                   : formatDurationCompact(overallSummary.reducedMovementS)}
               </p>
-              {overallSummary.reducedMovementAbove ? (
+              {!overallSummary.hasSufficientData ? (
+                <span className="mt-2 inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  Insufficient data
+                </span>
+              ) : overallSummary.reducedMovementAbove ? (
                 <span className="mt-2 inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
                   Above normal range
                 </span>
