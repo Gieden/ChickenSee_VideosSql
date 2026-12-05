@@ -18,9 +18,9 @@ interface HourlyBehaviorLogsCardProps {
 }
 
 const PERIOD_GROUPS: Array<{ key: 'MORNING' | 'MID-DAY' | 'AFTERNOON'; hours: number[] }> = [
-  { key: 'MORNING', hours: [7, 8, 9, 10, 11] },
-  { key: 'MID-DAY', hours: [12] },
-  { key: 'AFTERNOON', hours: [13, 14, 15, 16, 17] },
+  { key: 'MORNING', hours: [7, 8, 9] },
+  { key: 'MID-DAY', hours: [10, 11, 12, 13] },
+  { key: 'AFTERNOON', hours: [14, 15, 16, 17] },
 ];
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
