@@ -98,7 +98,6 @@ export default function VideoLogsTab() {
   } | null>(null);
   const [summaryRows, setSummaryRows] = useState<ObservationWindowRow[]>([]);
   const [dayHourlyGroups, setDayHourlyGroups] = useState<HourlyObservationGroup[]>([]);
-  const [modalHourFilter, setModalHourFilter] = useState<number | 'all'>('all');
   const [summaryLoading, setSummaryLoading] = useState<boolean>(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const summaryCacheRef = useRef<Map<string, CachedSummaryPayload>>(new Map());
@@ -155,7 +154,6 @@ export default function VideoLogsTab() {
       date: entry.date,
       videoCount: 1,
     });
-    setModalHourFilter('all');
     setDayHourlyGroups([]);
     setSummaryError(null);
 
@@ -222,7 +220,6 @@ export default function VideoLogsTab() {
       videoCount: effectiveEntries.length,
       hourSlots,
     });
-    setModalHourFilter('all');
     setSummaryError(null);
 
     const cacheKey = `day:${dateKey}`;
@@ -755,37 +752,23 @@ export default function VideoLogsTab() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setModalHourFilter('all')}
-                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
-                        modalHourFilter === 'all'
-                          ? 'border-orange-600 bg-orange-600 text-white'
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-orange-300 hover:text-orange-700'
-                      }`}
+                      className="inline-flex items-center rounded-md border border-orange-600 bg-orange-600 px-2.5 py-0.5 text-[11px] font-semibold text-white cursor-default"
                     >
                       All Hours
                     </button>
-                    {modalTarget.hourSlots.map((slot) => {
-                      const active = modalHourFilter === slot.hour;
-                      return (
-                        <button
-                          key={slot.hour}
-                          type="button"
-                          onClick={() => setModalHourFilter(active ? 'all' : slot.hour)}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
-                            active
-                              ? 'border-orange-600 bg-orange-600 text-white'
-                              : 'border-orange-200/80 bg-orange-50 text-orange-800 hover:border-orange-400 hover:bg-orange-100'
-                          }`}
-                        >
-                          {slot.label}
-                          {slot.count > 1 && (
-                            <span className={`text-[10px] font-bold ${active ? 'text-orange-100' : 'text-orange-600'}`}>
-                              ×{slot.count}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
+                    {modalTarget.hourSlots.map((slot) => (
+                      <span
+                        key={slot.hour}
+                        className="inline-flex items-center gap-1 rounded-md border border-orange-200/80 bg-orange-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-orange-800 select-none"
+                      >
+                        {slot.label}
+                        {slot.count > 1 && (
+                          <span className="text-[10px] font-bold text-orange-600">
+                            ×{slot.count}
+                          </span>
+                        )}
+                      </span>
+                    ))}
                   </div>
                 )}
               </div>
@@ -820,65 +803,63 @@ export default function VideoLogsTab() {
               ) : (
                 <div className="space-y-5">
                   {/* Single-video table OR Full-Day Combined Total table */}
-                  {(modalTarget.mode === 'video' || modalHourFilter === 'all') && (
-                    <div>
-                      {modalTarget.mode === 'day' && (
-                        <div className="mb-2 flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                            Full Day Total (All Hours Combined)
-                          </span>
-                          <span className="text-[11px] text-slate-400">
-                            {dayHourlyGroups.length} {dayHourlyGroups.length === 1 ? 'hour slot' : 'hour slots'}
-                          </span>
-                        </div>
-                      )}
-                      <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
-                        <table className="w-full min-w-[640px] border-collapse text-left text-xs">
-                          <thead>
-                            <tr className="bg-amber-700 text-[11px] font-bold text-white">
-                              <th className="py-3 px-4">chicken_id</th>
-                              <th className="py-3 px-4 text-right">window_duration_s</th>
-                              <th className="py-3 px-4 text-right">valid_observation_duration_s</th>
-                              <th className="py-3 px-4 text-right">occluded_duration_s</th>
-                              <th className="py-3 px-4 text-right">lost_duration_s</th>
-                              <th className="py-3 px-4 text-right">valid_observation_pct</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 bg-white">
-                            {summaryRows.map((row, idx) => (
-                              <tr key={`${row.shortId}-${row.window_start}-${idx}`} className="hover:bg-orange-50/30">
-                                <td className="py-3 px-4 whitespace-nowrap">
-                                  <span className="inline-flex items-center gap-2">
-                                    <span
-                                      className="h-2.5 w-2.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: row.dotColor || '#64748b' }}
-                                    />
-                                    <span className="font-bold text-slate-900">{row.shortId}</span>
-                                    <span className="font-mono text-[11px] text-slate-400">({row.chId})</span>
-                                  </span>
-                                </td>
-                                <td className="py-3 px-4 text-right font-mono text-slate-700 tabular-nums">
-                                  {row.window_duration_s}
-                                </td>
-                                <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 tabular-nums">
-                                  {row.valid_observation_duration_s}
-                                </td>
-                                <td className="py-3 px-4 text-right font-mono text-slate-600 tabular-nums">
-                                  {row.occluded_duration_s}
-                                </td>
-                                <td className="py-3 px-4 text-right font-mono text-slate-600 tabular-nums">
-                                  {row.lost_duration_s}
-                                </td>
-                                <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700 tabular-nums">
-                                  {Number(row.valid_observation_pct).toFixed(1)}%
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                  <div>
+                    {modalTarget.mode === 'day' && (
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Full Day Total (All Hours Combined)
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {dayHourlyGroups.length} {dayHourlyGroups.length === 1 ? 'hour slot' : 'hour slots'}
+                        </span>
                       </div>
+                    )}
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
+                      <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="bg-amber-700 text-[11px] font-bold text-white">
+                            <th className="py-3 px-4">chicken_id</th>
+                            <th className="py-3 px-4 text-right">window_duration_s</th>
+                            <th className="py-3 px-4 text-right">valid_observation_duration_s</th>
+                            <th className="py-3 px-4 text-right">occluded_duration_s</th>
+                            <th className="py-3 px-4 text-right">lost_duration_s</th>
+                            <th className="py-3 px-4 text-right">valid_observation_pct</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {summaryRows.map((row, idx) => (
+                            <tr key={`${row.shortId}-${row.window_start}-${idx}`} className="hover:bg-orange-50/30">
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-2">
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: row.dotColor || '#64748b' }}
+                                  />
+                                  <span className="font-bold text-slate-900">{row.shortId}</span>
+                                  <span className="font-mono text-[11px] text-slate-400">({row.chId})</span>
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono text-slate-700 tabular-nums">
+                                {row.window_duration_s}
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 tabular-nums">
+                                {row.valid_observation_duration_s}
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono text-slate-600 tabular-nums">
+                                {row.occluded_duration_s}
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono text-slate-600 tabular-nums">
+                                {row.lost_duration_s}
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700 tabular-nums">
+                                {Number(row.valid_observation_pct).toFixed(1)}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
-                  )}
+                  </div>
 
                   {/* Full-Day Hourly Breakdown Table with explicit Hour column indicator (7-8 AM, 8-9 AM, ...) */}
                   {modalTarget.mode === 'day' && dayHourlyGroups.length > 0 && (
@@ -886,7 +867,6 @@ export default function VideoLogsTab() {
                       <div className="mb-2 flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                           Hourly Breakdown
-                          {modalHourFilter !== 'all' ? ` — ${formatCompactHourSlot(modalHourFilter)}` : ''}
                         </span>
                         <span className="text-[11px] text-slate-400">
                           Locate each bird&apos;s observation window by hour
@@ -906,18 +886,16 @@ export default function VideoLogsTab() {
                             </tr>
                           </thead>
                           <tbody className="bg-white">
-                            {dayHourlyGroups
-                              .filter((g) => modalHourFilter === 'all' || g.hour === modalHourFilter)
-                              .map((group, gIdx) =>
-                                group.rows.map((row, rIdx) => (
-                                  <tr
-                                    key={`hr-${group.hour}-${row.shortId}-${rIdx}`}
-                                    className={`hover:bg-orange-50/30 ${
-                                      rIdx === 0 && gIdx > 0
-                                        ? 'border-t-2 border-slate-200'
-                                        : 'border-t border-slate-100'
-                                    }`}
-                                  >
+                            {dayHourlyGroups.map((group, gIdx) =>
+                              group.rows.map((row, rIdx) => (
+                                <tr
+                                  key={`hr-${group.hour}-${row.shortId}-${rIdx}`}
+                                  className={`hover:bg-orange-50/30 ${
+                                    rIdx === 0 && gIdx > 0
+                                      ? 'border-t-[3px] border-amber-500/80'
+                                      : 'border-t border-slate-100'
+                                  }`}
+                                >
                                     <td className="py-2.5 px-4 whitespace-nowrap">
                                       <span className="inline-flex items-center gap-1 rounded-md border border-orange-200/80 bg-orange-50 px-2 py-0.5 font-mono text-[11px] font-bold text-orange-800">
                                         {group.hourLabel}
