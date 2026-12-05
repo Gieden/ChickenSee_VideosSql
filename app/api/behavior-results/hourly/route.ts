@@ -79,6 +79,13 @@ export interface HourlyBehaviorLogRow {
   birds: Record<string, HourlyBirdMetrics>;
 }
 
+export interface DailyBehaviorLogRow {
+  date: string; // YYYY-MM-DD
+  integrity: 'intact' | 'corrupted' | 'unavailable';
+  videoCount: number;
+  birds: Record<string, HourlyBirdMetrics>;
+}
+
 interface BirdAccum {
   feedingS: number;
   drinkingS: number;
@@ -162,7 +169,7 @@ export async function GET(req: NextRequest) {
   const targetDateSet = new Set(targetDates);
 
   // Discover all official recordings for the requested date(s) (preferring tiny behavior_summary sidecars)
-  const sources = new Map<string, { hour: number; localPath?: string; summaryCloudKey?: string; frameLogCloudKey?: string }>();
+  const sources = new Map<string, { date: string; hour: number; localPath?: string; summaryCloudKey?: string; frameLogCloudKey?: string }>();
 
   const parseDateAndHourFromVid = (vid: string): { date: string; hour: number } | null => {
     const m = vid.match(/rec_(\d{4}-\d{2}-\d{2})_(\d{2})-\d{2}-\d{2}_\d+_video\.mp4/i);
@@ -182,7 +189,7 @@ export async function GET(req: NextRequest) {
         if (!extractOfficialSessionFolder(vid)) continue;
         const parsed = parseDateAndHourFromVid(vid);
         if (!parsed || !targetDateSet.has(parsed.date)) continue;
-        sources.set(vid, { hour: parsed.hour, localPath: path.join(localFlDir, fname) });
+        sources.set(vid, { date: parsed.date, hour: parsed.hour, localPath: path.join(localFlDir, fname) });
       }
     } catch {}
   }
@@ -205,7 +212,7 @@ export async function GET(req: NextRequest) {
       const parsed = parseDateAndHourFromVid(vid);
       if (!parsed || !targetDateSet.has(parsed.date)) continue;
       const prev = sources.get(vid);
-      sources.set(vid, { ...prev, hour: parsed.hour, summaryCloudKey: cf.storagePath || `results/${base}` });
+      sources.set(vid, { ...prev, date: parsed.date, hour: parsed.hour, summaryCloudKey: cf.storagePath || `results/${base}` });
     }
 
     for (const cf of flFiles) {
@@ -216,7 +223,7 @@ export async function GET(req: NextRequest) {
       const parsed = parseDateAndHourFromVid(vid);
       if (!parsed || !targetDateSet.has(parsed.date)) continue;
       const prev = sources.get(vid);
-      sources.set(vid, { ...prev, hour: parsed.hour, frameLogCloudKey: cf.storagePath || `results/${base}` });
+      sources.set(vid, { ...prev, date: parsed.date, hour: parsed.hour, frameLogCloudKey: cf.storagePath || `results/${base}` });
     }
 
     for (const cf of directRecFiles) {
@@ -228,7 +235,7 @@ export async function GET(req: NextRequest) {
       if (!parsed || !targetDateSet.has(parsed.date)) continue;
       const prev = sources.get(vid);
       if (!prev?.frameLogCloudKey) {
-        sources.set(vid, { ...prev, hour: parsed.hour, frameLogCloudKey: cf.storagePath || `results/${base}` });
+        sources.set(vid, { ...prev, date: parsed.date, hour: parsed.hour, frameLogCloudKey: cf.storagePath || `results/${base}` });
       }
     }
   } catch (err) {
@@ -237,7 +244,7 @@ export async function GET(req: NextRequest) {
 
   // Download summaries in parallel batches of 12
   const entries = Array.from(sources.entries());
-  const downloaded: Array<{ vid: string; hour: number; rawText: string | null }> = [];
+  const downloaded: Array<{ vid: string; date: string; hour: number; rawText: string | null }> = [];
   for (let i = 0; i < entries.length; i += 12) {
     const batch = entries.slice(i, i + 12);
     const batchRes = await Promise.all(
@@ -258,35 +265,86 @@ export async function GET(req: NextRequest) {
             rawText = await (await downloadStorageFile(meta.frameLogCloudKey)).text();
           } catch {}
         }
-        return { vid, hour: meta.hour, rawText };
+        return { vid, date: meta.date, hour: meta.hour, rawText };
       }),
     );
     downloaded.push(...batchRes);
   }
 
-  // Aggregate per hour (7..17) and per bird
-  const hourBuckets = new Map<
-    number,
-    {
-      videoCount: number;
-      hasValidData: boolean;
-      hasCorrupted: boolean;
-      birds: Map<string, BirdAccum>;
+  // Aggregate per hour (7..17) AND per date for daily-average multi-day mode
+  type BucketState = {
+    videoCount: number;
+    hasValidData: boolean;
+    hasCorrupted: boolean;
+    birds: Map<string, BirdAccum>;
+  };
+  const hourBuckets = new Map<number, BucketState>();
+  const dayBuckets = new Map<string, BucketState>();
+
+  const accumulateInto = (bucket: BucketState, birdId: string, br: Record<string, unknown>) => {
+    const acc = bucket.birds.get(birdId) ?? {
+      feedingS: 0,
+      drinkingS: 0,
+      isolationS: 0,
+      inactivityS: 0,
+      validObsS: 0,
+      windowS: 0,
+      isoFlag: 0,
+      locoFlag: 0,
+      feedPctVals: [],
+      drinkPctVals: [],
+      isoPctVals: [],
+      locoPctVals: [],
+    };
+    bucket.birds.set(birdId, acc);
+
+    const winS = Number(br.window_duration_s) || 1800;
+    const valObs = Number(br.valid_observation_duration_s) || 0;
+    acc.windowS += winS;
+    acc.validObsS += valObs;
+    acc.feedingS += Number(br.feeding_s) || 0;
+    acc.drinkingS += Number(br.drinking_s) || 0;
+    acc.isolationS += Number(br.isolation_s) || 0;
+    acc.inactivityS += Number(br.inactivity_s) || 0;
+    acc.isoFlag += Number(br.is_socially_isolated) || 0;
+    acc.locoFlag += Number(br.is_reduced_locomotor) || Number(br.is_lethargic) || 0;
+
+    if (br.feeding_activity_pct != null && Number.isFinite(Number(br.feeding_activity_pct))) {
+      acc.feedPctVals.push(Number(br.feeding_activity_pct));
     }
-  >();
+    if (br.drinking_activity_pct != null && Number.isFinite(Number(br.drinking_activity_pct))) {
+      acc.drinkPctVals.push(Number(br.drinking_activity_pct));
+    }
+    if (br.social_isolation_pct != null && Number.isFinite(Number(br.social_isolation_pct))) {
+      acc.isoPctVals.push(Number(br.social_isolation_pct));
+    }
+    if (br.reduced_locomotor_pct != null && Number.isFinite(Number(br.reduced_locomotor_pct))) {
+      acc.locoPctVals.push(Number(br.reduced_locomotor_pct));
+    }
+  };
 
   for (const item of downloaded) {
-    const bucket = hourBuckets.get(item.hour) ?? {
+    const hBucket = hourBuckets.get(item.hour) ?? {
       videoCount: 0,
       hasValidData: false,
       hasCorrupted: false,
       birds: new Map<string, BirdAccum>(),
     };
-    hourBuckets.set(item.hour, bucket);
-    bucket.videoCount += 1;
+    hourBuckets.set(item.hour, hBucket);
+    hBucket.videoCount += 1;
+
+    const dBucket = dayBuckets.get(item.date) ?? {
+      videoCount: 0,
+      hasValidData: false,
+      hasCorrupted: false,
+      birds: new Map<string, BirdAccum>(),
+    };
+    dayBuckets.set(item.date, dBucket);
+    dBucket.videoCount += 1;
 
     if (!item.rawText) {
-      bucket.hasCorrupted = true;
+      hBucket.hasCorrupted = true;
+      dBucket.hasCorrupted = true;
       continue;
     }
 
@@ -301,11 +359,13 @@ export async function GET(req: NextRequest) {
           : [];
 
       if (birdRecords.length === 0 || (fl?.total_frames != null && totalFrames <= 0)) {
-        bucket.hasCorrupted = true;
+        hBucket.hasCorrupted = true;
+        dBucket.hasCorrupted = true;
         continue;
       }
 
-      bucket.hasValidData = true;
+      hBucket.hasValidData = true;
+      dBucket.hasValidData = true;
       const { trackToDesignated } = buildStrictIdentityTransferMap(fl);
       const resolveBirdId = (rawLbl: string, tid: number) => {
         const { def } = resolveStrictBirdDef(rawLbl, tid, trackToDesignated);
@@ -315,97 +375,64 @@ export async function GET(req: NextRequest) {
 
       for (const br of birdRecords) {
         const birdId = resolveBirdId(String(br.bird_label || ''), Number(br.track_id));
-        const acc = bucket.birds.get(birdId) ?? {
-          feedingS: 0,
-          drinkingS: 0,
-          isolationS: 0,
-          inactivityS: 0,
-          validObsS: 0,
-          windowS: 0,
-          isoFlag: 0,
-          locoFlag: 0,
-          feedPctVals: [],
-          drinkPctVals: [],
-          isoPctVals: [],
-          locoPctVals: [],
-        };
-        bucket.birds.set(birdId, acc);
-
-        const winS = Number(br.window_duration_s) || 1800;
-        const valObs = Number(br.valid_observation_duration_s) || 0;
-        acc.windowS += winS;
-        acc.validObsS += valObs;
-        acc.feedingS += Number(br.feeding_s) || 0;
-        acc.drinkingS += Number(br.drinking_s) || 0;
-        acc.isolationS += Number(br.isolation_s) || 0;
-        acc.inactivityS += Number(br.inactivity_s) || 0;
-        acc.isoFlag += Number(br.is_socially_isolated) || 0;
-        acc.locoFlag += Number(br.is_reduced_locomotor) || Number(br.is_lethargic) || 0;
-
-        if (br.feeding_activity_pct != null && Number.isFinite(Number(br.feeding_activity_pct))) {
-          acc.feedPctVals.push(Number(br.feeding_activity_pct));
-        }
-        if (br.drinking_activity_pct != null && Number.isFinite(Number(br.drinking_activity_pct))) {
-          acc.drinkPctVals.push(Number(br.drinking_activity_pct));
-        }
-        if (br.social_isolation_pct != null && Number.isFinite(Number(br.social_isolation_pct))) {
-          acc.isoPctVals.push(Number(br.social_isolation_pct));
-        }
-        if (br.reduced_locomotor_pct != null && Number.isFinite(Number(br.reduced_locomotor_pct))) {
-          acc.locoPctVals.push(Number(br.reduced_locomotor_pct));
-        }
+        accumulateInto(hBucket, birdId, br);
+        accumulateInto(dBucket, birdId, br);
       }
     } catch {
-      bucket.hasCorrupted = true;
+      hBucket.hasCorrupted = true;
+      dBucket.hasCorrupted = true;
     }
   }
+
+  const buildBirdsSummary = (bucket: BucketState) => {
+    const birdsObj: Record<string, HourlyBirdMetrics> = {};
+    const designatedMetrics: HourlyBirdMetrics[] = [];
+    for (const [birdId, acc] of Array.from(bucket.birds.entries())) {
+      const m = finalizeBirdAccum(acc, Math.max(1, bucket.videoCount));
+      birdsObj[birdId] = m;
+      if ((DESIGNATED_BIRD_IDS as readonly string[]).includes(birdId)) {
+        designatedMetrics.push(m);
+      }
+    }
+    const pool = designatedMetrics.length > 0 ? designatedMetrics : Object.values(birdsObj);
+    if (pool.length > 0) {
+      const avg = (fn: (m: HourlyBirdMetrics) => number) =>
+        round1(pool.reduce((s, m) => s + fn(m), 0) / pool.length);
+      const avgInt = (fn: (m: HourlyBirdMetrics) => number) =>
+        Math.round(pool.reduce((s, m) => s + fn(m), 0) / pool.length);
+      const isoPct = avg((m) => m.isolationPct);
+      const locoPct = avg((m) => m.reducedMovementPct);
+      birdsObj['all_chicken'] = {
+        feedingPct: avg((m) => m.feedingPct),
+        feedingS: avgInt((m) => m.feedingS),
+        drinkingPct: avg((m) => m.drinkingPct),
+        drinkingS: avgInt((m) => m.drinkingS),
+        isolationPct: isoPct,
+        isolationS: avgInt((m) => m.isolationS),
+        isolationAboveNormal: isoPct >= 25.0 || pool.some((m) => m.isolationAboveNormal),
+        reducedMovementPct: locoPct,
+        reducedMovementS: avgInt((m) => m.reducedMovementS),
+        reducedMovementAboveNormal: locoPct >= 40.0 || pool.some((m) => m.reducedMovementAboveNormal),
+        validObservationS: avgInt((m) => m.validObservationS),
+      };
+    }
+    return birdsObj;
+  };
 
   // Build ordered 7 AM .. 5 PM rows (hours 7..17)
   const hours: HourlyBehaviorLogRow[] = [];
   for (let h = 7; h <= 17; h++) {
     const bucket = hourBuckets.get(h);
-    const birdsObj: Record<string, HourlyBirdMetrics> = {};
     let integrity: 'intact' | 'corrupted' | 'unavailable' = 'unavailable';
-
+    let birdsObj: Record<string, HourlyBirdMetrics> = {};
     if (bucket) {
       if (bucket.hasValidData) {
         integrity = 'intact';
-        const designatedMetrics: HourlyBirdMetrics[] = [];
-        for (const [birdId, acc] of Array.from(bucket.birds.entries())) {
-          const m = finalizeBirdAccum(acc, Math.max(1, bucket.videoCount));
-          birdsObj[birdId] = m;
-          if ((DESIGNATED_BIRD_IDS as readonly string[]).includes(birdId)) {
-            designatedMetrics.push(m);
-          }
-        }
-        // Compute flock-wide ("all_chicken") mean across designated birds present in this hour
-        const pool = designatedMetrics.length > 0 ? designatedMetrics : Object.values(birdsObj);
-        if (pool.length > 0) {
-          const avg = (fn: (m: HourlyBirdMetrics) => number) =>
-            round1(pool.reduce((s, m) => s + fn(m), 0) / pool.length);
-          const avgInt = (fn: (m: HourlyBirdMetrics) => number) =>
-            Math.round(pool.reduce((s, m) => s + fn(m), 0) / pool.length);
-          const isoPct = avg((m) => m.isolationPct);
-          const locoPct = avg((m) => m.reducedMovementPct);
-          birdsObj['all_chicken'] = {
-            feedingPct: avg((m) => m.feedingPct),
-            feedingS: avgInt((m) => m.feedingS),
-            drinkingPct: avg((m) => m.drinkingPct),
-            drinkingS: avgInt((m) => m.drinkingS),
-            isolationPct: isoPct,
-            isolationS: avgInt((m) => m.isolationS),
-            isolationAboveNormal: isoPct >= 25.0 || pool.some((m) => m.isolationAboveNormal),
-            reducedMovementPct: locoPct,
-            reducedMovementS: avgInt((m) => m.reducedMovementS),
-            reducedMovementAboveNormal: locoPct >= 40.0 || pool.some((m) => m.reducedMovementAboveNormal),
-            validObservationS: avgInt((m) => m.validObservationS),
-          };
-        }
+        birdsObj = buildBirdsSummary(bucket);
       } else if (bucket.hasCorrupted) {
         integrity = 'corrupted';
       }
     }
-
     hours.push({
       hour: h,
       hourLabel: formatHourShort(h),
@@ -416,11 +443,33 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  // Build ordered per-day average rows (one row per date in targetDates)
+  const days: DailyBehaviorLogRow[] = targetDates.map((d) => {
+    const bucket = dayBuckets.get(d);
+    let integrity: 'intact' | 'corrupted' | 'unavailable' = 'unavailable';
+    let birdsObj: Record<string, HourlyBirdMetrics> = {};
+    if (bucket) {
+      if (bucket.hasValidData) {
+        integrity = 'intact';
+        birdsObj = buildBirdsSummary(bucket);
+      } else if (bucket.hasCorrupted) {
+        integrity = 'corrupted';
+      }
+    }
+    return {
+      date: d,
+      integrity,
+      videoCount: bucket?.videoCount || 0,
+      birds: birdsObj,
+    };
+  });
+
   return NextResponse.json(
     {
       success: true,
       dates: targetDates,
       hours,
+      days,
     },
     {
       headers: {

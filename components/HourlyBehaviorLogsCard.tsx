@@ -2,7 +2,11 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import type { HourlyBehaviorLogRow, HourlyBirdMetrics } from '@/app/api/behavior-results/hourly/route';
+import type {
+  DailyBehaviorLogRow,
+  HourlyBehaviorLogRow,
+  HourlyBirdMetrics,
+} from '@/app/api/behavior-results/hourly/route';
 
 interface HourlyBehaviorLogsCardProps {
   selectedBirdId: string;
@@ -16,6 +20,16 @@ const PERIOD_GROUPS: Array<{ key: 'MORNING' | 'MID-DAY' | 'AFTERNOON'; hours: nu
   { key: 'MID-DAY', hours: [12] },
   { key: 'AFTERNOON', hours: [13, 14, 15, 16, 17] },
 ];
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatDateMedium(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return iso;
+  const monthIdx = Number.parseInt(m[2], 10) - 1;
+  const day = Number.parseInt(m[3], 10);
+  return `${MONTHS_SHORT[monthIdx] || m[2]} ${day}, ${m[1]}`;
+}
 
 function formatDurationCompact(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds));
@@ -38,23 +52,27 @@ export default function HourlyBehaviorLogsCard({
   activeDates,
   activeRangeDescription,
 }: HourlyBehaviorLogsCardProps) {
+  const isMultiDay = activeDates.length > 1;
   const datesKey = useMemo(() => [...activeDates].sort().join(','), [activeDates]);
   const [unitMode, setUnitMode] = useState<'percent' | 'duration'>('percent');
-  const [rows, setRows] = useState<HourlyBehaviorLogRow[]>([]);
+  const [hourRows, setHourRows] = useState<HourlyBehaviorLogRow[]>([]);
+  const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const cacheRef = useRef<Map<string, HourlyBehaviorLogRow[]>>(new Map());
+  const cacheRef = useRef<Map<string, { hours: HourlyBehaviorLogRow[]; days: DailyBehaviorLogRow[] }>>(new Map());
 
   useEffect(() => {
     if (!datesKey) {
-      setRows([]);
+      setHourRows([]);
+      setDayRows([]);
       setError(null);
       return;
     }
 
     const cached = cacheRef.current.get(datesKey);
     if (cached) {
-      setRows(cached);
+      setHourRows(cached.hours);
+      setDayRows(cached.days);
       setError(null);
       return;
     }
@@ -70,13 +88,16 @@ export default function HourlyBehaviorLogsCard({
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
-        const nextRows: HourlyBehaviorLogRow[] = Array.isArray(data?.hours) ? data.hours : [];
-        cacheRef.current.set(datesKey, nextRows);
-        setRows(nextRows);
+        const nextHours: HourlyBehaviorLogRow[] = Array.isArray(data?.hours) ? data.hours : [];
+        const nextDays: DailyBehaviorLogRow[] = Array.isArray(data?.days) ? data.days : [];
+        cacheRef.current.set(datesKey, { hours: nextHours, days: nextDays });
+        setHourRows(nextHours);
+        setDayRows(nextDays);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load hourly logs');
-          setRows([]);
+          setError(err instanceof Error ? err.message : 'Failed to load behavior logs');
+          setHourRows([]);
+          setDayRows([]);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -91,9 +112,9 @@ export default function HourlyBehaviorLogsCard({
 
   const rowByHour = useMemo(() => {
     const map = new Map<number, HourlyBehaviorLogRow>();
-    for (const r of rows) map.set(r.hour, r);
+    for (const r of hourRows) map.set(r.hour, r);
     return map;
-  }, [rows]);
+  }, [hourRows]);
 
   const renderMetricValue = (
     metrics: HourlyBirdMetrics | undefined,
@@ -120,12 +141,43 @@ export default function HourlyBehaviorLogsCard({
     );
   };
 
+  const renderIntegrityBadge = (integrity: 'intact' | 'corrupted' | 'unavailable', videoCount?: number) => {
+    if (integrity === 'intact') {
+      return (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center rounded-full bg-emerald-100/80 px-3 py-0.5 text-[11px] font-semibold text-emerald-700">
+            Available
+          </span>
+          {isMultiDay && videoCount && videoCount > 0 ? (
+            <span className="text-[11px] text-slate-400">
+              {videoCount} {videoCount === 1 ? 'hr' : 'hrs'}
+            </span>
+          ) : null}
+        </span>
+      );
+    }
+    if (integrity === 'corrupted') {
+      return (
+        <span className="inline-flex items-center rounded-full bg-rose-100 px-3 py-0.5 text-[11px] font-semibold text-rose-700">
+          Corrupted
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-0.5 text-[11px] font-semibold text-slate-500">
+        Unavailable
+      </span>
+    );
+  };
+
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
       {/* Header Row — Synced with Telemetry & Behavior Range Filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-lg font-bold text-slate-900 tracking-tight">Hourly behavior logs</h3>
+          <h3 className="text-lg font-bold text-slate-900 tracking-tight">
+            {isMultiDay ? 'Daily average behavior logs' : 'Hourly behavior logs'}
+          </h3>
           <p className="mt-0.5 text-xs text-slate-500">
             {selectedBirdName}, compared with normal range
             {activeRangeDescription ? ` · ${activeRangeDescription}` : ''}.
@@ -159,56 +211,46 @@ export default function HourlyBehaviorLogsCard({
         </div>
       </div>
 
-      {/* Hourly Table */}
+      {/* Table */}
       {loading ? (
         <div className="flex h-48 items-center justify-center rounded-xl border border-slate-100 bg-slate-50/50">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
             <RefreshCw className="h-4 w-4 animate-spin text-orange-500" />
-            <span>Loading hourly behavior logs…</span>
+            <span>{isMultiDay ? 'Loading daily average behavior logs…' : 'Loading hourly behavior logs…'}</span>
           </div>
         </div>
       ) : error ? (
         <div className="rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-3 text-xs text-rose-700">
-          Could not load hourly behavior logs ({error}).
+          Could not load behavior logs ({error}).
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] border-collapse text-left text-xs">
             <thead>
-              <tr className="text-[11px] font-semibold text-slate-500">
-                <th className="py-2.5 pr-4 font-semibold w-24">Hour</th>
+              <tr className="text-[11px] font-semibold text-slate-500 border-b border-slate-100">
+                <th className="py-2.5 pr-4 font-semibold w-32">{isMultiDay ? 'Date' : 'Hour'}</th>
                 <th className="py-2.5 px-3 font-semibold">Feeding</th>
                 <th className="py-2.5 px-3 font-semibold">Drinking</th>
                 <th className="py-2.5 px-3 font-semibold">Isolation</th>
                 <th className="py-2.5 px-3 font-semibold">Reduced movement</th>
-                <th className="py-2.5 pl-3 font-semibold text-right sm:text-left w-36">Video integrity</th>
+                <th className="py-2.5 pl-3 font-semibold text-right sm:text-left w-40">Video integrity</th>
               </tr>
             </thead>
             <tbody>
-              {PERIOD_GROUPS.map((group) => (
-                <React.Fragment key={group.key}>
-                  <tr>
-                    <td colSpan={6} className="pt-2 pb-1">
-                      <div className="rounded-lg bg-slate-100/90 py-2 text-center text-[11px] font-bold tracking-wider text-slate-600 uppercase">
-                        {group.key}
-                      </div>
-                    </td>
-                  </tr>
-                  {group.hours.map((h) => {
-                    const row = rowByHour.get(h);
-                    const integrity = row?.integrity || 'unavailable';
-                    const isIntact = integrity === 'intact';
+              {isMultiDay
+                ? dayRows.map((row) => {
+                    const isIntact = row.integrity === 'intact';
                     const metrics = isIntact
-                      ? row?.birds[selectedBirdId] || (selectedBirdId === 'all_chicken' ? row?.birds['all_chicken'] : undefined)
+                      ? row.birds[selectedBirdId] ||
+                        (selectedBirdId === 'all_chicken' ? row.birds['all_chicken'] : undefined)
                       : undefined;
-
                     return (
                       <tr
-                        key={h}
+                        key={row.date}
                         className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/70 transition-colors"
                       >
-                        <td className="py-3 pr-4 font-medium text-slate-700 whitespace-nowrap">
-                          {row?.hourLabel || formatHourFallback(h)}
+                        <td className="py-3 pr-4 font-semibold text-slate-800 whitespace-nowrap">
+                          {formatDateMedium(row.date)}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           {renderMetricValue(metrics, 'feedingPct', 'feedingS')}
@@ -233,25 +275,67 @@ export default function HourlyBehaviorLogsCard({
                           )}
                         </td>
                         <td className="py-3 pl-3 text-right sm:text-left whitespace-nowrap">
-                          {integrity === 'intact' ? (
-                            <span className="inline-flex items-center rounded-full bg-emerald-100/80 px-3 py-0.5 text-[11px] font-semibold text-emerald-700">
-                              Available
-                            </span>
-                          ) : integrity === 'corrupted' ? (
-                            <span className="inline-flex items-center rounded-full bg-rose-100 px-3 py-0.5 text-[11px] font-semibold text-rose-700">
-                              Corrupted
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-0.5 text-[11px] font-semibold text-slate-500">
-                              Unavailable
-                            </span>
-                          )}
+                          {renderIntegrityBadge(row.integrity, row.videoCount)}
                         </td>
                       </tr>
                     );
-                  })}
-                </React.Fragment>
-              ))}
+                  })
+                : PERIOD_GROUPS.map((group) => (
+                    <React.Fragment key={group.key}>
+                      <tr>
+                        <td colSpan={6} className="pt-2 pb-1">
+                          <div className="rounded-lg bg-slate-100/90 py-2 text-center text-[11px] font-bold tracking-wider text-slate-600 uppercase">
+                            {group.key}
+                          </div>
+                        </td>
+                      </tr>
+                      {group.hours.map((h) => {
+                        const row = rowByHour.get(h);
+                        const integrity = row?.integrity || 'unavailable';
+                        const isIntact = integrity === 'intact';
+                        const metrics = isIntact
+                          ? row?.birds[selectedBirdId] ||
+                            (selectedBirdId === 'all_chicken' ? row?.birds['all_chicken'] : undefined)
+                          : undefined;
+
+                        return (
+                          <tr
+                            key={h}
+                            className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/70 transition-colors"
+                          >
+                            <td className="py-3 pr-4 font-medium text-slate-700 whitespace-nowrap">
+                              {row?.hourLabel || formatHourFallback(h)}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              {renderMetricValue(metrics, 'feedingPct', 'feedingS')}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              {renderMetricValue(metrics, 'drinkingPct', 'drinkingS')}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              {renderMetricValue(
+                                metrics,
+                                'isolationPct',
+                                'isolationS',
+                                metrics?.isolationAboveNormal,
+                              )}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              {renderMetricValue(
+                                metrics,
+                                'reducedMovementPct',
+                                'reducedMovementS',
+                                metrics?.reducedMovementAboveNormal,
+                              )}
+                            </td>
+                            <td className="py-3 pl-3 text-right sm:text-left whitespace-nowrap">
+                              {renderIntegrityBadge(integrity)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
             </tbody>
           </table>
         </div>
@@ -259,7 +343,9 @@ export default function HourlyBehaviorLogsCard({
 
       {/* Footer Note */}
       <p className="pt-1 text-[11px] text-slate-400">
-        — indicates data are unavailable.
+        {isMultiDay
+          ? 'Showing daily average per hour for each recorded date. Switch to Specific Day for the 7 AM–5 PM hourly breakdown.'
+          : '— indicates data are unavailable.'}
       </p>
     </div>
   );
