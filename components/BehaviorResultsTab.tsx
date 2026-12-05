@@ -655,6 +655,7 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
   // Search query for the detailed log table
   const [logSearchQuery, setLogSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'overview' | 'detailed'>('overview');
+  const [envChartFilter, setEnvChartFilter] = useState<'all' | 'temp_hum' | 'sound' | 'ammonia'>('all');
   const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -1875,27 +1876,24 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             role="tab"
             aria-selected={viewMode === 'overview'}
             onClick={() => setViewMode('overview')}
-            className={`group flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-3.5 text-left transition-all ${
-              viewMode === 'overview'
-                ? 'border-orange-500 bg-orange-50/70 shadow-sm'
-                : 'border-slate-200 bg-slate-50/60 hover:border-orange-300 hover:bg-white'
-            }`}
+            className={`group flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-3.5 text-left transition-all ${viewMode === 'overview'
+              ? 'border-orange-500 bg-orange-50/70 shadow-sm'
+              : 'border-slate-200 bg-slate-50/60 hover:border-orange-300 hover:bg-white'
+              }`}
           >
             <div className="flex items-center gap-3.5 min-w-0">
               <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
-                  viewMode === 'overview'
-                    ? 'bg-orange-600 text-white shadow-xs'
-                    : 'bg-white text-slate-500 border border-slate-200 group-hover:text-orange-600'
-                }`}
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${viewMode === 'overview'
+                  ? 'bg-orange-600 text-white shadow-xs'
+                  : 'bg-white text-slate-500 border border-slate-200 group-hover:text-orange-600'
+                  }`}
               >
                 <Activity className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <div
-                  className={`text-sm font-bold sm:text-base ${
-                    viewMode === 'overview' ? 'text-orange-950' : 'text-slate-800'
-                  }`}
+                  className={`text-sm font-bold sm:text-base ${viewMode === 'overview' ? 'text-orange-950' : 'text-slate-800'
+                    }`}
                 >
                   Overview
                 </div>
@@ -1916,27 +1914,24 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
             role="tab"
             aria-selected={viewMode === 'detailed'}
             onClick={() => setViewMode('detailed')}
-            className={`group flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-3.5 text-left transition-all ${
-              viewMode === 'detailed'
-                ? 'border-orange-500 bg-orange-50/70 shadow-sm'
-                : 'border-slate-200 bg-slate-50/60 hover:border-orange-300 hover:bg-white'
-            }`}
+            className={`group flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-3.5 text-left transition-all ${viewMode === 'detailed'
+              ? 'border-orange-500 bg-orange-50/70 shadow-sm'
+              : 'border-slate-200 bg-slate-50/60 hover:border-orange-300 hover:bg-white'
+              }`}
           >
             <div className="flex items-center gap-3.5 min-w-0">
               <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
-                  viewMode === 'detailed'
-                    ? 'bg-orange-600 text-white shadow-xs'
-                    : 'bg-white text-slate-500 border border-slate-200 group-hover:text-orange-600'
-                }`}
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${viewMode === 'detailed'
+                  ? 'bg-orange-600 text-white shadow-xs'
+                  : 'bg-white text-slate-500 border border-slate-200 group-hover:text-orange-600'
+                  }`}
               >
                 <Bird className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <div
-                  className={`text-sm font-bold sm:text-base ${
-                    viewMode === 'detailed' ? 'text-orange-950' : 'text-slate-800'
-                  }`}
+                  className={`text-sm font-bold sm:text-base ${viewMode === 'detailed' ? 'text-orange-950' : 'text-slate-800'
+                    }`}
                 >
                   Detailed Results
                 </div>
@@ -2291,52 +2286,90 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
               </div>
             </div>
 
-            {/* Chart Legends Block (Above Chart) */}
-            <div className="space-y-2 pt-1 text-xs font-medium">
-              {/* Environmental Legends */}
-              <div className="flex flex-wrap items-center gap-4">
-                <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
-                  ENVIRONMENTAL DATA
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="w-3.5 border-t-2 border-[#ef4444]" />
-                  Temperature
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="w-3.5 border-t-2 border-[#06b6d4]" />
-                  Humidity
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="w-3.5 border-t-2 border-[#334155]" />
-                  Sound
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="w-3.5 border-t-2 border-[#854d0e]" />
-                  Ammonia
-                </span>
+            {/* Chart Legends Block + Environmental Data Sorter (Above Chart) */}
+            <div className="flex flex-col gap-3 pt-1 lg:flex-row lg:items-start lg:justify-between">
+              <div className="space-y-2 text-xs font-medium">
+                {/* Environmental Legends */}
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
+                    ENVIRONMENTAL DATA
+                  </span>
+                  {(envChartFilter === 'all' || envChartFilter === 'temp_hum') && (
+                    <>
+                      <span className="flex items-center gap-1.5 text-slate-700">
+                        <span className="w-3.5 border-t-2 border-[#ef4444]" />
+                        Temperature
+                      </span>
+                      <span className="flex items-center gap-1.5 text-slate-700">
+                        <span className="w-3.5 border-t-2 border-[#06b6d4]" />
+                        Humidity
+                      </span>
+                    </>
+                  )}
+                  {(envChartFilter === 'all' || envChartFilter === 'sound') && (
+                    <span className="flex items-center gap-1.5 text-slate-700">
+                      <span className="w-3.5 border-t-2 border-[#334155]" />
+                      Sound
+                    </span>
+                  )}
+                  {(envChartFilter === 'all' || envChartFilter === 'ammonia') && (
+                    <span className="flex items-center gap-1.5 text-slate-700">
+                      <span className="w-3.5 border-t-2 border-[#854d0e]" />
+                      Ammonia
+                    </span>
+                  )}
+                </div>
+
+                {/* Stress Behaviors Legends */}
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
+                    STRESS BEHAVIORS
+                  </span>
+                  <span className="flex items-center gap-1.5 text-slate-700">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-[#60a5fa]" />
+                    Reduced Feeding Activity
+                  </span>
+                  <span className="flex items-center gap-1.5 text-slate-700">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-[#f59e0b]" />
+                    Reduced Drinking Activity
+                  </span>
+                  <span className="flex items-center gap-1.5 text-slate-700">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-[#10b981]" />
+                    Social Isolation
+                  </span>
+                  <span className="flex items-center gap-1.5 text-slate-700">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-[#a855f7]" />
+                    Reduced Locomotor Activity
+                  </span>
+                </div>
               </div>
 
-              {/* Stress Behaviors Legends */}
-              <div className="flex flex-wrap items-center gap-4">
-                <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
-                  STRESS BEHAVIORS
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#60a5fa]" />
-                  Reduced Feeding Activity
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#f59e0b]" />
-                  Reduced Drinking Activity
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#10b981]" />
-                  Social Isolation
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#a855f7]" />
-                  Reduced Locomotor Activity
-                </span>
+              {/* Environmental Data Filter Buttons */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0" role="group" aria-label="Environmental data filter">
+                {(
+                  [
+                    { key: 'all', label: 'All Environmental Data' },
+                    { key: 'temp_hum', label: 'Temperature & Humidity' },
+                    { key: 'sound', label: 'Sound' },
+                    { key: 'ammonia', label: 'Ammonia' },
+                  ] as const
+                ).map((btn) => {
+                  const active = envChartFilter === btn.key;
+                  return (
+                    <button
+                      key={btn.key}
+                      type="button"
+                      onClick={() => setEnvChartFilter(btn.key)}
+                      className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                        active
+                          ? 'border-orange-200 bg-orange-50/90 text-slate-900 shadow-2xs'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -2500,88 +2533,99 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
                 })}
 
                 {/* 4 Environmental Continuous Smooth Lines */}
-                {/* 1. Temperature (°C) - Red line */}
-                <polyline
-                  points={chartConfig.tempPoints}
-                  fill="none"
-                  stroke="#ef4444"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {visibleChartIntervals.map((i, idx) =>
-                  i.tempC !== null ? (
-                    <circle
-                      key={`t_${i.id}`}
-                      cx={chartConfig.slotCenter(idx)}
-                      cy={chartConfig.valToY(i.tempC)}
-                      r="3.5"
-                      fill="#ef4444"
+                {/* 1 & 2. Temperature (°C) & Humidity (%) */}
+                {(envChartFilter === 'all' || envChartFilter === 'temp_hum') && (
+                  <>
+                    <polyline
+                      points={chartConfig.tempPoints}
+                      fill="none"
+                      stroke="#ef4444"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
-                  ) : null
-                )}
+                    {visibleChartIntervals.map((i, idx) =>
+                      i.tempC !== null ? (
+                        <circle
+                          key={`t_${i.id}`}
+                          cx={chartConfig.slotCenter(idx)}
+                          cy={chartConfig.valToY(i.tempC)}
+                          r="3.5"
+                          fill="#ef4444"
+                        />
+                      ) : null
+                    )}
 
-                {/* 2. Humidity (%) - Cyan line */}
-                <polyline
-                  points={chartConfig.humPoints}
-                  fill="none"
-                  stroke="#06b6d4"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {visibleChartIntervals.map((i, idx) =>
-                  i.humidityPct !== null ? (
-                    <circle
-                      key={`h_${i.id}`}
-                      cx={chartConfig.slotCenter(idx)}
-                      cy={chartConfig.valToY(i.humidityPct)}
-                      r="3.5"
-                      fill="#06b6d4"
+                    <polyline
+                      points={chartConfig.humPoints}
+                      fill="none"
+                      stroke="#06b6d4"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
-                  ) : null
+                    {visibleChartIntervals.map((i, idx) =>
+                      i.humidityPct !== null ? (
+                        <circle
+                          key={`h_${i.id}`}
+                          cx={chartConfig.slotCenter(idx)}
+                          cy={chartConfig.valToY(i.humidityPct)}
+                          r="3.5"
+                          fill="#06b6d4"
+                        />
+                      ) : null
+                    )}
+                  </>
                 )}
 
                 {/* 3. Sound (dBA) - Dark Gray line */}
-                <polyline
-                  points={chartConfig.soundPoints}
-                  fill="none"
-                  stroke="#334155"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {visibleChartIntervals.map((i, idx) =>
-                  i.soundDb !== null ? (
-                    <circle
-                      key={`s_${i.id}`}
-                      cx={chartConfig.slotCenter(idx)}
-                      cy={chartConfig.valToY(i.soundDb)}
-                      r="3.5"
-                      fill="#334155"
+                {(envChartFilter === 'all' || envChartFilter === 'sound') && (
+                  <>
+                    <polyline
+                      points={chartConfig.soundPoints}
+                      fill="none"
+                      stroke="#334155"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
-                  ) : null
+                    {visibleChartIntervals.map((i, idx) =>
+                      i.soundDb !== null ? (
+                        <circle
+                          key={`s_${i.id}`}
+                          cx={chartConfig.slotCenter(idx)}
+                          cy={chartConfig.valToY(i.soundDb)}
+                          r="3.5"
+                          fill="#334155"
+                        />
+                      ) : null
+                    )}
+                  </>
                 )}
 
                 {/* 4. Ammonia (ppm) - Brown line */}
-                <polyline
-                  points={chartConfig.nh3Points}
-                  fill="none"
-                  stroke="#854d0e"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {visibleChartIntervals.map((i, idx) =>
-                  i.ammoniaPpm !== null ? (
-                    <circle
-                      key={`a_${i.id}`}
-                      cx={chartConfig.slotCenter(idx)}
-                      cy={chartConfig.valToY(i.ammoniaPpm)}
-                      r="3.5"
-                      fill="#854d0e"
+                {(envChartFilter === 'all' || envChartFilter === 'ammonia') && (
+                  <>
+                    <polyline
+                      points={chartConfig.nh3Points}
+                      fill="none"
+                      stroke="#854d0e"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
-                  ) : null
+                    {visibleChartIntervals.map((i, idx) =>
+                      i.ammoniaPpm !== null ? (
+                        <circle
+                          key={`a_${i.id}`}
+                          cx={chartConfig.slotCenter(idx)}
+                          cy={chartConfig.valToY(i.ammoniaPpm)}
+                          r="3.5"
+                          fill="#854d0e"
+                        />
+                      ) : null
+                    )}
+                  </>
                 )}
 
                 {/* Bottom X-Axis Title */}
