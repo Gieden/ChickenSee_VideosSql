@@ -51,6 +51,7 @@ import StaffAccountsTab from '@/components/StaffAccountsTab';
 import AdminSettingsTab from '@/components/AdminSettingsTab';
 import ResearchDatasetsTab from '@/components/ResearchDatasetsTab';
 import TestingAuditTab from '@/components/TestingAuditTab';
+import VideoLogsTab from '@/components/VideoLogsTab';
 import { useInactivityLogout } from '@/hooks/useInactivityLogout';
 
 type DashboardTab = 'sensors' | 'results' | 'datasets' | 'queue' | 'testing' | 'staff' | 'settings';
@@ -3021,8 +3022,8 @@ export default function DashboardPage() {
               <span>Behavior Results</span>
             </button>
             <button onClick={() => handleTabChange('queue')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'queue' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
-              <ListFilter className="h-4 w-4" />
-              <span>Detection Queue</span>
+              <Video className="h-4 w-4" />
+              <span>Video</span>
             </button>
 
             <button onClick={() => handleTabChange('datasets')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'datasets' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
@@ -3053,232 +3054,10 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* DETECTION QUEUE TAB */}
-        {activeTab === 'queue' && (
-          <div className="space-y-6">
-            {queueError && (
-              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-700">
-                Queue status is unavailable from Vercel: {queueError}
-              </div>
-            )}
-            {!queueError && queueStatus?.source_stale && (
-              <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-                {queueStatus.is_queueing
-                  ? 'Live detection updates are delayed. Showing the last known state'
-                  : 'Desktop queue updates are delayed. Showing the last known state'}
-                {queueStatus.source_age_seconds != null
-                  ? ` from ${formatQueueAge(queueStatus.source_age_seconds!)} ago`
-                  : ''}. Check that the desktop worker and sync agent are running.
-              </div>
-            )}
-            {/* Live Queue Hero Card */}
-            {queueError ? null : queueStatus?.source_stale ? (
-              <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
-                <h2 className="text-base font-bold text-slate-900">Desktop status is stale</h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  The cloud is not receiving fresh queue heartbeats, so the previous processing state is not presented as live.
-                </p>
-              </div>
-            ) : queueStatus?.is_queueing ? (
-              <div className="overflow-hidden rounded-2xl border border-orange-200/90 bg-gradient-to-r from-orange-50/90 via-amber-50/70 to-white p-4 shadow-md shadow-orange-500/5 sm:p-6">
-                <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-2 max-w-2xl">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="flex items-center gap-1.5 rounded-full bg-orange-600 px-3 py-1 text-xs font-bold text-white shadow-sm shadow-orange-600/30">
-                        <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
-                        AI VISION INFERENCE ACTIVE
-                      </span>
-                      <span className="text-xs text-orange-800/80 font-medium">
-                        OptiPlex YOLO26n + ByteTrack
-                      </span>
-                    </div>
-                    <h2 className="break-all text-lg font-bold text-slate-900 sm:text-xl">
-                      {queueStatus.active_video || 'Processing next video segment…'}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-slate-600">
-                      {queueStatus.active_frames ? `Frame progress: ${queueStatus.active_frames}` : 'Analyzing frames and aggregating environmental telemetry…'}
-                    </p>
-                  </div>
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 text-right">
-                    <span className="text-3xl font-extrabold text-orange-700 sm:text-4xl">
-                      {queueStatus.active_progress != null ? `${queueStatus.active_progress}%` : 'In progress'}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {queueStatus.updated_at ? `Updated ${new Date(queueStatus.updated_at).toLocaleTimeString()}` : 'Live monitoring'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Progress bar */}
-                <div className="mt-5 space-y-2">
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-orange-200/60">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-orange-600 to-amber-500 transition-all duration-500 ease-out"
-                      style={{ width: `${Math.max(5, queueStatus.active_progress || 0)}%` }}
-                    />
-                  </div>
-                </div>
-
-                {queueStatus.active_detection?.frame_idx ? (
-                  <div className="mt-5 grid gap-4 border-t border-orange-200/80 pt-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(14rem,1fr)]">
-                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
-                      <img
-                        key={queueStatus.active_detection.captured_at}
-                        src={`/api/queue/live-frame?frame=${encodeURIComponent(queueStatus.active_detection.captured_at || String(queueStatus.active_detection.frame_idx))}`}
-                        alt={`Live detection preview for ${queueStatus.active_video || 'active video'}`}
-                        className="aspect-video w-full object-contain"
-                      />
-                      <div className="flex items-center justify-between bg-slate-900 px-3 py-2 text-[11px] text-slate-300">
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
-                          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-                          LIVE DETECTION PREVIEW
-                        </span>
-                        <span>Frame {queueStatus.active_detection.frame_idx.toLocaleString()}</span>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 content-start">
-                      <div className="rounded-xl border border-orange-100 bg-white p-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Chickens in frame</p>
-                        <p className="mt-1 text-2xl font-bold text-slate-900">{queueStatus.active_detection.bird_count ?? '—'}</p>
-                      </div>
-                      <div className="rounded-xl border border-emerald-100 bg-white p-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Identified</p>
-                        <p className="mt-1 text-2xl font-bold text-emerald-700">{queueStatus.active_detection.identified_count ?? '—'}</p>
-                      </div>
-                      <div className="rounded-xl border border-red-100 bg-white p-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Roosters</p>
-                        <p className="mt-1 text-2xl font-bold text-red-700">{queueStatus.active_detection.rooster_count ?? '—'}</p>
-                      </div>
-                    </div>
-                    {/* Live Sensor Status Panel */}
-                    <div className="col-span-2">
-                      <LiveSensorStatusPanel
-                        sensor={queueStatus.active_detection.sensor_data}
-                        summary={queueStatus.active_detection.sensor_summary}
-                        dbName={queueStatus.active_detection.paired_sensor_database}
-                      />
-                    </div>
-                    {/* Output folder info */}
-                    <div className="col-span-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 flex items-center gap-2">
-                      <FolderUp className="h-4 w-4 shrink-0 text-slate-400" />
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Output folder (today)</p>
-                        <p className="mt-0.5 font-mono text-[11px] text-slate-700 break-all">
-                          local-storage/videos/{new Date().toISOString().slice(0, 10)}/
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="mt-4 border-t border-orange-200/80 pt-4 text-xs text-slate-500">
-                    Live detection preview and chicken counts will appear after the first analyzed frame.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100">
-                      <CheckCircle2 className="h-6 w-6" />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-base font-bold text-slate-900 sm:text-lg">Detection Queue is Idle</h2>
-                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                        Standing By
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-xs text-slate-400 sm:text-right">
-                    {queueStatus?.updated_at ? `Checked ${new Date(queueStatus.updated_at).toLocaleTimeString()}` : 'System ready'}
-                  </div>
-                </div>
-                <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
-                  <FolderUp className="h-4 w-4 shrink-0 text-slate-400" />
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Output video storage</p>
-                    <p className="mt-0.5 font-mono text-[11px] text-slate-600 break-all">
-                      local-storage/videos/<span className="text-slate-800 font-semibold">{new Date().toISOString().slice(0, 10)}</span>/
-                      &nbsp;·&nbsp;A new folder is created automatically each day.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Queue KPI Stat Cards */}
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <div className="rounded-xl border border-orange-100 bg-white p-4 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Processing</span>
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-orange-50 text-orange-600">
-                    <Activity className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-slate-900">{queueStatus?.summary?.processing || 0}</span>
-                  <span className="text-xs text-slate-500">videos</span>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Queued</span>
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                    <Layers className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-slate-900">{queueStatus?.summary?.queued || 0}</span>
-                  <span className="text-xs text-slate-500">ready</span>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-purple-100 bg-white p-4 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Waiting</span>
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-purple-50 text-purple-600">
-                    <Clock className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-slate-900">{queueStatus?.summary?.waiting || 0}</span>
-                  <span className="text-xs text-slate-500">writing</span>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-emerald-100 bg-white p-4 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Completed</span>
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-slate-900">{queueStatus?.summary?.completed || 0}</span>
-                  <span className="text-xs text-slate-500">done</span>
-                </div>
-              </div>
-            </div>
-
-            {queueStatus?.history_warning && (
-              <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                {queueStatus.history_warning}
-              </div>
-            )}
-
-            {/* Queue Item Table with Date Segregator */}
-            <DetectionQueueList
-              items={queueStatus?.items || []}
-              loadingQueue={loadingQueue}
-              fetchQueueStatus={fetchQueueStatus}
-              queueDateFilter={queueDateFilter}
-              setQueueDateFilter={setQueueDateFilter}
-              queueStatusFilter={queueStatusFilter}
-              setQueueStatusFilter={setQueueStatusFilter}
-              collapsedDateGroups={collapsedDateGroups}
-              setCollapsedDateGroups={setCollapsedDateGroups}
-            />
+        {/* VIDEO LOGS TAB (kept mounted once visited to preserve filters & summary cache) */}
+        {visitedTabs.queue && (
+          <div className={activeTab === 'queue' ? 'block' : 'hidden'}>
+            <VideoLogsTab key={dataVersion} />
           </div>
         )}
 
