@@ -271,10 +271,6 @@ export function buildPotentialStressAnalysis(params: {
   }
 
   const reasons: PotentialStressReason[] = [];
-  const tempHigh = tempC !== null && tempC >= 30.0;
-  const humOutOfRange = humidityPct !== null && (humidityPct < 50.0 || humidityPct > 75.0);
-  const nh3Elevated = ammoniaPpm !== null && ammoniaPpm >= 10.0;
-  const soundHigh = soundDb !== null && soundDb >= 70.0;
 
   // 1. Direct behavioral flags paired with their strongest correlated environmental factors
   if (drinkingFlagged) {
@@ -385,69 +381,23 @@ export function buildPotentialStressAnalysis(params: {
     }
   }
 
-  // 2. Environmental stressor correlation indicators (when environmental parameters exceed comfort limits)
+  // Only flag Potential Stress-Related Behavior when the chicken actually has a flagged behavior
+  // (Table 4.3 P5/P95 + 2 consecutive Morning & 2 consecutive Afternoon hours).
+  // Environmental readings alone never override an "All normal" behavioral assessment.
   const hasBehavioralFlag = feedingFlagged || drinkingFlagged || isolationFlagged || inactivityFlagged;
+
   if (!hasBehavioralFlag) {
-    if (tempHigh && tempC !== null) {
-      const cDrink = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.drinking;
-      const cLoco = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.locomotor;
-      reasons.push({
-        envParam: 'temperature',
-        envLabel: 'Temperature',
-        measuredText: `${tempC.toFixed(1)} °C`,
-        behaviorLabel: 'Drinking & Locomotor Activity',
-        r: cDrink.r,
-        p: cDrink.p,
-        explanation: `Elevated pen temperature (${tempC.toFixed(1)} °C) might be a potential heat stressor — correlated with Drinking Activity (r = ${formatCorrelationR(cDrink.r)}, p = ${cDrink.p.toFixed(3)}) and Locomotor Activity (r = ${formatCorrelationR(cLoco.r)}, p = ${cLoco.p.toFixed(3)}).`,
-      });
-    }
-    if (soundHigh && soundDb !== null) {
-      const cIso = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.sound.spatial_separation;
-      reasons.push({
-        envParam: 'sound',
-        envLabel: 'Sound',
-        measuredText: `${soundDb.toFixed(1)} dB`,
-        behaviorLabel: 'Spatial Separation',
-        r: cIso.r,
-        p: cIso.p,
-        explanation: `Elevated pen sound (${soundDb.toFixed(1)} dB) might be a potential acoustic stressor — correlated with Spatial Separation (r = ${formatCorrelationR(cIso.r)}, p = ${cIso.p.toFixed(3)}).`,
-      });
-    }
-    if (humOutOfRange && humidityPct !== null) {
-      const cDrink = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.humidity.drinking;
-      reasons.push({
-        envParam: 'humidity',
-        envLabel: 'Humidity',
-        measuredText: `${humidityPct.toFixed(1)} %`,
-        behaviorLabel: 'Drinking Activity',
-        r: cDrink.r,
-        p: cDrink.p,
-        explanation: `Relative humidity (${humidityPct.toFixed(1)} %) is outside the 50–75% comfort range and might be associated with Drinking Activity shifts (r = ${formatCorrelationR(cDrink.r)}, p = ${cDrink.p.toFixed(3)}).`,
-      });
-    }
-    if (nh3Elevated && ammoniaPpm !== null) {
-      const cIso = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.ammonia.spatial_separation;
-      reasons.push({
-        envParam: 'ammonia',
-        envLabel: 'Ammonia',
-        measuredText: `${ammoniaPpm.toFixed(5)} ppm`,
-        behaviorLabel: 'Spatial Separation',
-        r: cIso.r,
-        p: cIso.p,
-        explanation: `Elevated ammonia (${ammoniaPpm.toFixed(5)} ppm) might be a potential air-quality stressor — correlated with Spatial Separation (r = ${formatCorrelationR(cIso.r)}, p = ${cIso.p.toFixed(3)}).`,
-      });
-    }
+    return {
+      hasPotentialStress: false,
+      reasons: [],
+      summaryText: `All monitored behaviors for ${birdName} are within normal range; no potential stress-related behavior is indicated.`,
+    };
   }
 
-  const hasPotentialStress = hasBehavioralFlag || reasons.length > 0;
-  const summaryText = hasPotentialStress
-    ? `${birdName} might be experiencing Potential Stress-Related Behavior based on the recorded environmental conditions and behavioral correlation analysis.`
-    : `No potential stress-related behavior is currently indicated for ${birdName}; recorded behaviors and pen conditions are within baseline.`;
-
   return {
-    hasPotentialStress,
+    hasPotentialStress: true,
     reasons,
-    summaryText,
+    summaryText: `${birdName} might be experiencing Potential Stress-Related Behavior based on the flagged behavior(s) and environmental–behavior correlational analysis.`,
   };
 }
 
