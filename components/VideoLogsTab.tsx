@@ -717,7 +717,7 @@ export default function VideoLogsTab() {
       {/* Video / Full-Day Observation Window Summary Modal */}
       {modalTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-3 sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-sm p-3 sm:p-6"
           onClick={() => setModalTarget(null)}
           role="dialog"
           aria-modal="true"
