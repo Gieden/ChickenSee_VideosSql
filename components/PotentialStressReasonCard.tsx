@@ -125,56 +125,53 @@ export default function PotentialStressReasonCard({
   return (
     <div
       className={`rounded-2xl border p-5 sm:p-6 shadow-sm space-y-4 ${
-        isStress ? 'border-amber-200/90 bg-amber-50/40' : 'border-slate-200/90 bg-white'
+        !hasSufficientData
+          ? 'border-slate-200/90 bg-white'
+          : isStress
+            ? 'border-amber-200/90 bg-amber-50/40'
+            : 'border-emerald-200/80 bg-emerald-50/40'
       }`}
     >
-      {/* Header Row */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-2.5">
-          <span
-            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+      {/* Unified Single Status Banner */}
+      <div className="flex items-center gap-3.5">
+        <span
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+            !hasSufficientData
+              ? 'bg-slate-100 text-slate-600'
+              : isStress
+                ? 'bg-amber-100 text-amber-700'
+                : 'bg-emerald-100 text-emerald-700'
+          }`}
+        >
+          {!hasSufficientData ? (
+            <Info className="h-5 w-5" />
+          ) : isStress ? (
+            <AlertTriangle className="h-5 w-5" />
+          ) : (
+            <CheckCircle2 className="h-5 w-5" />
+          )}
+        </span>
+        <div>
+          <h3
+            className={`text-base sm:text-lg font-bold tracking-tight ${
               !hasSufficientData
-                ? 'bg-slate-100 text-slate-500'
+                ? 'text-slate-800'
                 : isStress
-                  ? 'bg-amber-100 text-amber-700'
-                  : 'bg-emerald-100/80 text-emerald-700'
+                  ? 'text-amber-900'
+                  : 'text-emerald-800'
             }`}
           >
-            {!hasSufficientData ? (
-              <Info className="h-4 w-4" />
-            ) : isStress ? (
-              <AlertTriangle className="h-4 w-4" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" />
-            )}
-          </span>
-          <div>
-            <h3 className="text-base font-bold text-slate-900 tracking-tight">
-              Potential Stress-Related Behavior
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-600">
-              {analysis.summaryText}
-              {activeRangeDescription ? ` · ${activeRangeDescription}` : ''}
-            </p>
-          </div>
+            {!hasSufficientData
+              ? 'Insufficient Data'
+              : isStress
+                ? 'Might Be Potential Stress-Related Behavior'
+                : 'No Potential Stress-Related Behavior'}
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {selectedBirdName}
+            {activeRangeDescription ? ` · ${activeRangeDescription}` : ''}
+          </p>
         </div>
-
-        {!hasSufficientData ? (
-          <span className="inline-flex self-start sm:self-center items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-700 whitespace-nowrap">
-            <Info className="h-4 w-4 text-slate-500" />
-            <span>Insufficient Data</span>
-          </span>
-        ) : isStress ? (
-          <span className="inline-flex self-start sm:self-center items-center gap-2 rounded-xl border border-amber-300 bg-amber-100 px-4 py-2 text-sm font-bold text-amber-900 whitespace-nowrap">
-            <AlertTriangle className="h-4 w-4 text-amber-700" />
-            <span>Might Be Potential Stress-Related Behavior</span>
-          </span>
-        ) : (
-          <span className="inline-flex self-start sm:self-center items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-100/90 px-4 py-2 text-sm font-bold text-emerald-800 whitespace-nowrap">
-            <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-            <span>No Potential Stress-Related Behavior</span>
-          </span>
-        )}
       </div>
 
       {/* Correlated Environmental Reasons List */}
