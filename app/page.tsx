@@ -1313,9 +1313,13 @@ export default function DashboardPage() {
 
   const isAdminUser = sessionUser?.role === 'admin';
 
-  // Staff users have no access to the Staff Accounts or Settings tabs.
+  // Staff users have no access to Research Logs, Testing, Staff Accounts, or Settings tabs.
   useEffect(() => {
-    if (sessionUser && sessionUser.role !== 'admin' && (activeTab === 'staff' || activeTab === 'settings')) {
+    if (
+      sessionUser &&
+      sessionUser.role !== 'admin' &&
+      (activeTab === 'datasets' || activeTab === 'testing' || activeTab === 'staff' || activeTab === 'settings')
+    ) {
       handleTabChange('results');
     }
   }, [sessionUser, activeTab, handleTabChange]);
@@ -3026,14 +3030,18 @@ export default function DashboardPage() {
               <span>Video</span>
             </button>
 
-            <button onClick={() => handleTabChange('datasets')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'datasets' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
-              <FileSpreadsheet className="h-4 w-4" />
-              <span>Research Logs</span>
-            </button>
-            <button onClick={() => handleTabChange('testing')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'testing' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
-              <FlaskConical className="h-4 w-4" />
-              <span>Testing</span>
-            </button>
+            {isAdminUser && (
+              <>
+                <button onClick={() => handleTabChange('datasets')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'datasets' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
+                  <FileSpreadsheet className="h-4 w-4" />
+                  <span>Research Logs</span>
+                </button>
+                <button onClick={() => handleTabChange('testing')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'testing' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
+                  <FlaskConical className="h-4 w-4" />
+                  <span>Testing</span>
+                </button>
+              </>
+            )}
             {isAdminUser && (
               <button onClick={() => handleTabChange('staff')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'staff' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
                 <Users className="h-4 w-4" />
@@ -3069,15 +3077,15 @@ export default function DashboardPage() {
           <SensorLiveMonitoringTab initialMode={sensorInitialMode} />
         </div>
 
-        {/* RESEARCH LOGS & DATASETS TAB (kept mounted once visited to preserve Day/Video/Chicken filters) */}
-        {visitedTabs.datasets && (
+        {/* RESEARCH LOGS & DATASETS TAB (administrators only — kept mounted once visited) */}
+        {isAdminUser && visitedTabs.datasets && (
           <div className={activeTab === 'datasets' ? 'block' : 'hidden'}>
             <ResearchDatasetsTab isActive={activeTab === 'datasets'} />
           </div>
         )}
 
-        {/* TEMPORARY TESTING TAB (kept mounted once visited to preserve Day/Video/Chicken filters) */}
-        {visitedTabs.testing && (
+        {/* TEMPORARY TESTING TAB (administrators only — kept mounted once visited) */}
+        {isAdminUser && visitedTabs.testing && (
           <div className={activeTab === 'testing' ? 'block' : 'hidden'}>
             <TestingAuditTab isActive={activeTab === 'testing'} />
           </div>
