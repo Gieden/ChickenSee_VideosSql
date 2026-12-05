@@ -11,7 +11,6 @@ import {
   Eye,
   Film,
   RefreshCw,
-  Search,
   Video,
   X,
 } from 'lucide-react';
@@ -85,7 +84,6 @@ export default function VideoLogsTab() {
 
   const [dateFilter, setDateFilter] = useState<string>('all');
   const [hourFilter, setHourFilter] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
 
   // Action Summary Modal state (supports both a single video OR a whole day summary)
@@ -360,16 +358,12 @@ export default function VideoLogsTab() {
   }, [videos, dateFilter]);
 
   const filteredVideos = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return videos.filter((v) => {
       if (dateFilter !== 'all' && v.date !== dateFilter) return false;
       if (hourFilter !== 'all' && String(v.hour) !== hourFilter) return false;
-      if (q && !v.video.toLowerCase().includes(q) && !v.date.includes(q) && !v.timeLabel.toLowerCase().includes(q)) {
-        return false;
-      }
       return true;
     });
-  }, [videos, dateFilter, hourFilter, searchQuery]);
+  }, [videos, dateFilter, hourFilter]);
 
   const groupedByDate = useMemo(() => {
     const groups = new Map<string, VideoLogEntry[]>();
@@ -532,27 +526,6 @@ export default function VideoLogsTab() {
                 ))}
               </select>
             </div>
-
-            {/* Search */}
-            <div className="relative min-w-[13rem]">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search video filename..."
-                className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
           </div>
 
           {groupedByDate.length > 0 && (
@@ -582,7 +555,7 @@ export default function VideoLogsTab() {
           <div className="flex flex-col items-center justify-center py-14 text-center text-slate-400">
             <Video className="mb-3 h-10 w-10 text-slate-300" />
             <p className="text-sm font-semibold text-slate-600">No video logs found</p>
-            <p className="mt-1 text-xs">Try clearing your date, hour, or search filters.</p>
+            <p className="mt-1 text-xs">Try clearing your date or hour filters.</p>
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
