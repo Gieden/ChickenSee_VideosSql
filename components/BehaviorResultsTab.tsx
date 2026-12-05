@@ -23,6 +23,7 @@ import {
 import { CustomRangeCalendarPopover, SpecificDayCalendarModal } from '@/components/RangeAwareDatePicker';
 import HourlyBehaviorLogsCard from '@/components/HourlyBehaviorLogsCard';
 import AllBirdsOverviewCard from '@/components/AllBirdsOverviewCard';
+import BehaviorEventsLogCard, { type SensorFallbackReading } from '@/components/BehaviorEventsLogCard';
 import { clearHourlyBehaviorClientCache } from '@/lib/hourly-behavior-client';
 import {
   IsoDate,
@@ -2828,274 +2829,63 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
         </div>
       )}
 
-      {/* ──────────────────────── 4. DETAILED TELEMETRY & CORRELATION LOG (DETAILED RESULTS TAB) ──────────────────────── */}
-      {viewMode === 'detailed' && (
-        <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-          {/* Header Bar */}
-          <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100">
-            <div>
-              <h4 className="text-base font-bold text-slate-900">
-                Detailed Telemetry &amp; Correlation Log
-              </h4>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Recorded sensor readings and behavior counts; unavailable measurements are shown as dashes.
-              </p>
-            </div>
+      {/* ──────────────────────── 4. BEHAVIOR EVENTS LOG (DETAILED RESULTS TAB) ──────────────────────── */}
+      {viewMode === 'detailed' && (() => {
+        const activeDates = Array.from(new Set(filteredIntervals.map((iv) => iv.date))).sort();
+        const sensorByDate: Record<string, SensorFallbackReading> = {};
+        const sensorByDateHour: Record<string, SensorFallbackReading> = {};
+        const dateAccum: Record<
+          string,
+          { t: number[]; h: number[]; a: number[]; s: number[] }
+        > = {};
 
-            <div className="flex items-center gap-2">
-              {/* Search Input */}
-              <div className="relative flex-1 sm:w-56 sm:flex-initial">
-                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Search readings…"
-                  value={logSearchQuery}
-                  onChange={(e) => setLogSearchQuery(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-700 outline-none transition focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
-                />
-              </div>
+        for (const iv of filteredIntervals) {
+          const acc = (dateAccum[iv.date] ||= { t: [], h: [], a: [], s: [] });
+          if (iv.tempC != null && Number.isFinite(iv.tempC)) acc.t.push(iv.tempC);
+          if (iv.humidityPct != null && Number.isFinite(iv.humidityPct)) acc.h.push(iv.humidityPct);
+          if (iv.ammoniaPpm != null && Number.isFinite(iv.ammoniaPpm)) acc.a.push(iv.ammoniaPpm);
+          if (iv.soundDb != null && Number.isFinite(iv.soundDb)) acc.s.push(iv.soundDb);
 
-              {/* Unified Export Dropdown (PNG, PDF, Word, CSV) */}
-              <div ref={exportMenuRef} className="relative shrink-0">
-                <button
-                  type="button"
-                  aria-haspopup="menu"
-                  aria-expanded={exportMenuOpen}
-                  onClick={() => setExportMenuOpen((prev) => !prev)}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold shadow-2xs transition ${exportMenuOpen
-                    ? 'border-orange-300 bg-orange-50 text-orange-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700'
-                    }`}
-                >
-                  <Download className="h-3.5 w-3.5 text-slate-500" />
-                  <span>Export</span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 text-slate-400 transition-transform ${exportMenuOpen ? 'rotate-180 text-orange-600' : ''
-                      }`}
-                  />
-                </button>
+          const hrMatch = String(iv.timeSlot || '').match(/^(\d{2}):/);
+          if (hrMatch) {
+            const hrKey = `${iv.date}_${hrMatch[1]}`;
+            if (!sensorByDateHour[hrKey]) {
+              sensorByDateHour[hrKey] = {
+                temp: iv.tempC != null && Number.isFinite(iv.tempC) ? Math.round(iv.tempC * 10) / 10 : null,
+                humidity: iv.humidityPct != null && Number.isFinite(iv.humidityPct) ? Math.round(iv.humidityPct * 10) / 10 : null,
+                ammonia: iv.ammoniaPpm != null && Number.isFinite(iv.ammoniaPpm) ? Math.round(iv.ammoniaPpm * 100000) / 100000 : null,
+                sound: iv.soundDb != null && Number.isFinite(iv.soundDb) ? Math.round(iv.soundDb * 10) / 10 : null,
+              };
+            }
+          }
+        }
 
-                {exportMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-full z-30 mt-1.5 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setExportMenuOpen(false);
-                        handleExportPng();
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Download className="h-3.5 w-3.5 text-slate-400" />
-                        <span>Export PNG</span>
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-400">.png</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setExportMenuOpen(false);
-                        handleExportPdf();
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Download className="h-3.5 w-3.5 text-slate-400" />
-                        <span>Export PDF</span>
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-400">.pdf</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setExportMenuOpen(false);
-                        handleExportWord();
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Download className="h-3.5 w-3.5 text-slate-400" />
-                        <span>Export Word</span>
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-400">.doc</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setExportMenuOpen(false);
-                        handleExportCsv();
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Download className="h-3.5 w-3.5 text-slate-400" />
-                        <span>Export CSV</span>
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-400">.csv</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+        const mean = (arr: number[], decimals: number) => {
+          if (arr.length === 0) return null;
+          const m = arr.reduce((x, y) => x + y, 0) / arr.length;
+          const f = Math.pow(10, decimals);
+          return Math.round(m * f) / f;
+        };
 
-          {/* Scrollable Table Matching Image 4 */}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-500">
-                  <th className="py-3 px-5">INTERVAL &amp; TIME</th>
-                  <th className="py-3 px-4">PROFILE</th>
-                  <th className="py-3 px-4">BEHAVIOR EVENTS</th>
-                  <th className="py-3 px-4">TEMP (°C)</th>
-                  <th className="py-3 px-4">HUMIDITY (%)</th>
-                  <th className="py-3 px-4">AMMONIA (PPM)</th>
-                  <th className="py-3 px-4">SOUND (dBA)</th>
-                  <th className="py-3 px-5">POTENTIAL STRESS FACTORS</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white text-xs">
-                {filteredLogEntries.map((interval) => {
-                  const counts = interval.behaviorsByBird[selectedBirdId] || {
-                    reducedFeeding: 0,
-                    reducedDrinking: 0,
-                    prolongedInactivity: 0,
-                    featherPecking: 0,
-                  };
-                  const iso = counts.socialIsolation ?? counts.featherPecking ?? 0;
-                  const loc = counts.reducedLocomotor ?? counts.prolongedInactivity ?? 0;
-                  const stressFactor = getDailyPotentialStressFactors(interval, counts, dayCoverageByDate[interval.date]);
+        for (const [d, acc] of Object.entries(dateAccum)) {
+          sensorByDate[d] = {
+            temp: mean(acc.t, 1),
+            humidity: mean(acc.h, 1),
+            ammonia: mean(acc.a, 5),
+            sound: mean(acc.s, 1),
+          };
+        }
 
-                  return (
-                    <tr key={interval.id} className="hover:bg-slate-50/50 transition-colors">
-                      {/* Interval & Time */}
-                      <td className="py-3.5 px-5">
-                        <div className="font-bold text-slate-900">{interval.intervalLabel}</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">{interval.fullTimeLabel}</div>
-                      </td>
-
-                      {/* Profile */}
-                      <td className="py-3.5 px-4 font-medium text-slate-800">
-                        <span className="flex items-center gap-1.5">
-                          <span
-                            className="h-2 w-2 rounded-full ring-1 ring-slate-300"
-                            style={{ backgroundColor: selectedBird.tagColorHex }}
-                          />
-                          <span>{selectedBird.name}</span>
-                        </span>
-                      </td>
-
-                      {/* Behavior Events Badges (RFA, RDA, ISO, LOC) */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                          <span className="rounded border border-orange-200 bg-[#fff7ed] px-1.5 py-0.5 text-orange-700 font-semibold">
-                            RFA: {counts.reducedFeeding}
-                          </span>
-                          <span className="rounded border border-blue-200 bg-[#eff6ff] px-1.5 py-0.5 text-blue-700 font-semibold">
-                            RDA: {counts.reducedDrinking}
-                          </span>
-                          <span className="rounded border border-emerald-200 bg-[#f0fdf4] px-1.5 py-0.5 text-emerald-700 font-semibold">
-                            ISO: {iso}
-                          </span>
-                          <span className="rounded border border-purple-200 bg-[#faf5ff] px-1.5 py-0.5 text-purple-700 font-semibold">
-                            LOC: {loc}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Temp (°C) */}
-                      <td className="py-3.5 px-4 font-mono font-medium text-slate-800">
-                        {formatMetric(interval.tempC, 1)} °C
-                      </td>
-
-                      {/* Humidity (%) */}
-                      <td className="py-3.5 px-4 font-mono text-slate-700">
-                        {formatMetric(interval.humidityPct, 0)} %
-                      </td>
-
-                      {/* Ammonia (PPM) */}
-                      <td className="py-3.5 px-4 font-mono font-medium text-slate-800">
-                        {formatMetric(interval.ammoniaPpm, 5)} ppm
-                      </td>
-
-                      {/* Sound (dBA) */}
-                      <td className="py-3.5 px-4 font-mono text-slate-700">
-                        {formatMetric(interval.soundDb, 1)} dBA
-                      </td>
-
-                      {/* Potential Stress Factors (Strictly After Full-Day 7:00 AM - 5:00 PM Detection) */}
-                      <td className="py-3.5 px-5 min-w-[260px]">
-                        <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${stressFactor.status === 'pending'
-                              ? 'border-amber-200 bg-amber-50 text-amber-800'
-                              : stressFactor.status === 'correlated_stress'
-                                ? 'border-red-200 bg-red-50 text-red-800'
-                                : stressFactor.status === 'behavioral_only'
-                                  ? 'border-orange-200 bg-orange-50 text-orange-800'
-                                  : stressFactor.status === 'environmental_watch'
-                                    ? 'border-yellow-200 bg-yellow-50 text-yellow-800'
-                                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                              }`}
-                          >
-                            {stressFactor.status === 'pending'
-                              ? 'Pending 7AM–5PM'
-                              : stressFactor.status === 'correlated_stress'
-                                ? 'Correlated Stress'
-                                : stressFactor.status === 'behavioral_only'
-                                  ? 'Behavioral Stress'
-                                  : stressFactor.status === 'environmental_watch'
-                                    ? 'Env. Watch'
-                                    : '7AM–5PM Normal'}
-                          </span>
-                          {stressFactor.factors.slice(0, 3).map((factor) => (
-                            <span
-                              key={factor}
-                              className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
-                            >
-                              {factor}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="font-medium text-slate-700 leading-snug">
-                          {stressFactor.headline}
-                        </div>
-                        <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
-                          {stressFactor.detail}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-
-                {filteredLogEntries.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="py-10 text-center text-xs text-slate-400">
-                      No daily summary records found matching this filter.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Footer Info Bar */}
-          <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[11px] text-slate-500 rounded-b-2xl">
-            <span>
-              Showing <strong className="text-slate-700">{filteredLogEntries.length}</strong> daily summary records for{' '}
-              <strong className="text-slate-700">{selectedBird.name}</strong> ({dateRangeLabel}) · Stress evaluation is computed on full-day summaries (07:00 AM - 05:00 PM)
-            </span>
-            <span className="text-slate-400">Scroll table container to review all daily summaries</span>
-          </div>
-        </div>
-      )}
+        return (
+          <BehaviorEventsLogCard
+            activeDates={activeDates}
+            selectedBirdId={selectedBirdId}
+            sensorByDate={sensorByDate}
+            sensorByDateHour={sensorByDateHour}
+            refreshVersion={refreshKey}
+          />
+        );
+      })()}
     </div>
   );
 }
