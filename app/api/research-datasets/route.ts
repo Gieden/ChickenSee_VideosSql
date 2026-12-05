@@ -369,23 +369,36 @@ export async function GET(req: NextRequest) {
               .sort((a, b) => a[0].localeCompare(b[0]))
           : sortedLiveEntries.slice(0, 1);
 
-    for (const [vidName, meta] of liveTargets) {
-      let rawText: string | null = null;
-      if (meta.localPath && fs.existsSync(meta.localPath)) {
-        try {
-          rawText = fs.readFileSync(meta.localPath, 'utf-8');
-        } catch {
-          rawText = null;
-        }
-      }
-      if (!rawText && meta.cloudKey) {
-        try {
-          const blob = await downloadStorageFile(meta.cloudKey);
-          rawText = await blob.text();
-        } catch {
-          rawText = null;
-        }
-      }
+    // Load frame logs in parallel batches (5 at a time) to keep full-day summary fast while preserving order
+    const loadedRawTexts: Array<{ vidName: string; meta: { localPath?: string; cloudKey?: string; updatedMs: number }; rawText: string | null }> = [];
+    const BATCH_SIZE = 5;
+    for (let i = 0; i < liveTargets.length; i += BATCH_SIZE) {
+      const batch = liveTargets.slice(i, i + BATCH_SIZE);
+      const batchResults = await Promise.all(
+        batch.map(async ([vidName, meta]) => {
+          let rawText: string | null = null;
+          if (meta.localPath && fs.existsSync(meta.localPath)) {
+            try {
+              rawText = fs.readFileSync(meta.localPath, 'utf-8');
+            } catch {
+              rawText = null;
+            }
+          }
+          if (!rawText && meta.cloudKey) {
+            try {
+              const blob = await downloadStorageFile(meta.cloudKey);
+              rawText = await blob.text();
+            } catch {
+              rawText = null;
+            }
+          }
+          return { vidName, meta, rawText };
+        }),
+      );
+      loadedRawTexts.push(...batchResults);
+    }
+
+    for (const { vidName, meta, rawText } of loadedRawTexts) {
       if (!rawText) continue;
 
       try {

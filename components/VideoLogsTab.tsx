@@ -146,7 +146,9 @@ export default function VideoLogsTab() {
       const rawRows: ObservationWindowRow[] = Array.isArray(data.observation_windows)
         ? data.observation_windows
         : [];
-      const sorted = [...rawRows].sort((a, b) => {
+      // Keep only the 6 identified flock birds (H1..H5, R1) and exclude transient ByteTrack ghost IDs
+      const flockRows = rawRows.filter((r) => BIRD_ORDER[r.shortId] !== undefined);
+      const sorted = [...flockRows].sort((a, b) => {
         const ordA = BIRD_ORDER[a.shortId] ?? 99;
         const ordB = BIRD_ORDER[b.shortId] ?? 99;
         if (ordA !== ordB) return ordA - ordB;
@@ -194,10 +196,12 @@ export default function VideoLogsTab() {
         ? data.observation_windows
         : [];
 
-      // Aggregate observation windows across all videos of this day per bird (H1..H5, R1)
+      // Aggregate observation windows across all videos of this day per flock bird (H1..H5, R1)
+      // Excluding transient ByteTrack ghost IDs so row counts and Avg Valid Observation stay exact
       const byBird = new Map<string, ObservationWindowRow>();
       for (const r of rawRows) {
-        const key = r.shortId || r.chicken_id;
+        if (BIRD_ORDER[r.shortId] === undefined) continue;
+        const key = r.shortId;
         const existing = byBird.get(key);
         if (!existing) {
           byBird.set(key, {
