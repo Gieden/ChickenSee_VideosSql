@@ -52,6 +52,7 @@ import AdminSettingsTab from '@/components/AdminSettingsTab';
 import ResearchDatasetsTab from '@/components/ResearchDatasetsTab';
 import TestingAuditTab from '@/components/TestingAuditTab';
 import VideoLogsTab from '@/components/VideoLogsTab';
+import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
 import { useInactivityLogout } from '@/hooks/useInactivityLogout';
 
 type DashboardTab = 'sensors' | 'results' | 'datasets' | 'queue' | 'testing' | 'staff' | 'settings';
@@ -1191,6 +1192,15 @@ export default function DashboardPage() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<Record<string, boolean>>({});
+  const [videoFocusRequest, setVideoFocusRequest] = useState<{ video: string; nonce: number } | null>(null);
+  const [behaviorFocusRequest, setBehaviorFocusRequest] = useState<{
+    birdId: string;
+    date?: string;
+    nonce: number;
+  } | null>(null);
+  const [potentialStressAlerts, setPotentialStressAlerts] = useState<
+    Array<{ id: string; birdId: string; birdLabel: string; date: string; reasons: string[] }>
+  >([]);
   const [latestLiveSensor, setLatestLiveSensor] = useState<{
     id?: number;
     recorded_at?: string;
@@ -1326,19 +1336,86 @@ export default function DashboardPage() {
   const [queueStatus, setQueueStatus] = useState<QueueStatusData | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
 
-  // Build real-time system notifications: corrupted/failed files, environmental alerts,
-  // active processing, and successfully processed videos.
+  // Check official recorded dates for any chicken flagged with Potential Stress-Related Behavior
+  // (reuses the cached /api/video-logs and /api/behavior-results/hourly client cache — zero extra egress)
+  useEffect(() => {
+    if (!sessionUser) return;
+    let cancelled = false;
+    const BIRD_LABELS: Record<string, string> = {
+      hen1_yellow: 'Hen 1 (Yellow)',
+      hen2_blue: 'Hen 2 (Blue)',
+      hen3_red: 'Hen 3 (Red)',
+      hen4_white: 'Hen 4 (White)',
+      hen5_yellowgreen: 'Hen 5 (Yellow-green)',
+      rooster: 'Rooster',
+    };
+    fetch('/api/video-logs', { cache: 'default' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(async (vdata) => {
+        if (cancelled || !vdata?.success || !Array.isArray(vdata.dates) || vdata.dates.length === 0) return;
+        const hourly = await fetchHourlyBehaviorData(vdata.dates.slice(0, 9), { needHours: false });
+        if (cancelled) return;
+        const found: Array<{ id: string; birdId: string; birdLabel: string; date: string; reasons: string[] }> = [];
+        for (const day of hourly.days || []) {
+          if (day.integrity !== 'intact' || !day.hasSufficientData) continue;
+          for (const [birdId, birdLabel] of Object.entries(BIRD_LABELS)) {
+            const m = day.birds?.[birdId];
+            if (!m) continue;
+            const reasons: string[] = [];
+            if (m.feedingBelowNormal) reasons.push('Low feeding');
+            if (m.drinkingBelowNormal) reasons.push('Low drinking');
+            if (m.isolationAboveNormal) reasons.push('Isolation');
+            if (m.reducedMovementAboveNormal) reasons.push('Reduced movement');
+            if (reasons.length > 0) {
+              found.push({
+                id: `stress_${day.date}_${birdId}`,
+                birdId,
+                birdLabel,
+                date: day.date,
+                reasons,
+              });
+            }
+          }
+        }
+        found.sort((a, b) => b.date.localeCompare(a.date));
+        setPotentialStressAlerts(found.slice(0, 8));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionUser]);
+
+  // Build real-time system notifications: potential stress alerts, corrupted/failed files,
+  // active processing, and successfully processed videos (excludes elevated sensor alerts).
   const systemNotifications = useMemo(() => {
     const items: Array<{
       id: string;
-      category: 'Corrupted / Failed' | 'Sensor Alert' | 'Processing' | 'Detected & Processed' | 'Sync Warning';
+      category: 'Potential Stress' | 'Corrupted / Failed' | 'Processing' | 'Detected & Processed' | 'Sync Warning';
       title: string;
       detail: string;
       tone: 'error' | 'warn' | 'info' | 'success';
       tab: DashboardTab;
+      videoFilename?: string;
+      birdId?: string;
+      date?: string;
     }> = [];
 
-    // 1. Corrupted or failed detection files
+    // 1. Chickens with Potential Stress-Related Behavior (2-consecutive AM + 2-consecutive PM rule)
+    for (const alert of potentialStressAlerts) {
+      items.push({
+        id: alert.id,
+        category: 'Potential Stress',
+        title: `Might Be Potential Stress: ${alert.birdLabel}`,
+        detail: `${alert.date} · ${alert.reasons.join(', ')} — click to view Detailed Results`,
+        tone: 'warn',
+        tab: 'results',
+        birdId: alert.birdId,
+        date: alert.date,
+      });
+    }
+
+    // 2. Corrupted or failed detection files
     const failedItems = (queueStatus?.items || []).filter((it) => it.status === 'FAILED');
     for (const item of failedItems.slice(0, 6)) {
       const reason = item.details?.trim() || 'File may be corrupted, unreadable, or truncated';
@@ -1349,69 +1426,8 @@ export default function DashboardPage() {
         detail: reason,
         tone: 'error',
         tab: 'queue',
+        videoFilename: item.video_filename,
       });
-    }
-
-    // 2. Live poultry house environmental sensor alerts
-    if (latestLiveSensor) {
-      const temp = latestLiveSensor.temperature;
-      const hum = latestLiveSensor.humidity;
-      const nh3 = latestLiveSensor.ammonia_ppm;
-      const sound = latestLiveSensor.sound_db;
-      const dayTag = (latestLiveSensor.recorded_at || '').slice(0, 13);
-
-      if (temp !== null && temp !== undefined && temp > 28) {
-        items.push({
-          id: `sensor_temp_high_${dayTag}`,
-          category: 'Sensor Alert',
-          title: `Elevated Coop Temperature (${temp.toFixed(1)}°C)`,
-          detail: 'Exceeds optimal 18–26°C layer comfort range. Check ventilation.',
-          tone: 'warn',
-          tab: 'sensors',
-        });
-      } else if (temp !== null && temp !== undefined && temp < 18) {
-        items.push({
-          id: `sensor_temp_low_${dayTag}`,
-          category: 'Sensor Alert',
-          title: `Low Coop Temperature (${temp.toFixed(1)}°C)`,
-          detail: 'Below optimal 18–26°C layer comfort range.',
-          tone: 'warn',
-          tab: 'sensors',
-        });
-      }
-
-      if (nh3 !== null && nh3 !== undefined && nh3 > 10) {
-        items.push({
-          id: `sensor_nh3_${dayTag}`,
-          category: 'Sensor Alert',
-          title: `High Ammonia Level (${nh3.toFixed(2)} ppm)`,
-          detail: 'Exceeds 10 ppm safe threshold. Inspect litter & airflow.',
-          tone: 'error',
-          tab: 'sensors',
-        });
-      }
-
-      if (hum !== null && hum !== undefined && (hum > 75 || hum < 45)) {
-        items.push({
-          id: `sensor_hum_${dayTag}`,
-          category: 'Sensor Alert',
-          title: hum > 75 ? `High Humidity (${hum.toFixed(1)}% RH)` : `Low Humidity (${hum.toFixed(1)}% RH)`,
-          detail: 'Outside target 50–70% RH poultry house comfort zone.',
-          tone: 'warn',
-          tab: 'sensors',
-        });
-      }
-
-      if (sound !== null && sound !== undefined && sound > 75) {
-        items.push({
-          id: `sensor_sound_${dayTag}`,
-          category: 'Sensor Alert',
-          title: `High Flock Vocalization (${sound.toFixed(1)} dB)`,
-          detail: 'Above 75 dB distress/agitation threshold. Check flock status.',
-          tone: 'warn',
-          tab: 'sensors',
-        });
-      }
     }
 
     // 3. Desktop sync / API connectivity warning
@@ -1436,10 +1452,11 @@ export default function DashboardPage() {
         detail: `Live progress: ${queueStatus.active_progress ?? 0}%${queuedWaiting > 0 ? ` · ${queuedWaiting} waiting in queue` : ''}`,
         tone: 'info',
         tab: 'queue',
+        videoFilename: queueStatus.active_video,
       });
     }
 
-    // 5. Successfully detected & processed videos
+    // 5. Successfully detected & processed videos (click opens that video in Video tab)
     const recentCompleted = (queueStatus?.items || [])
       .filter((it) => it.status === 'COMPLETED')
       .slice(0, 5);
@@ -1450,15 +1467,16 @@ export default function DashboardPage() {
         category: 'Detected & Processed',
         title: `Success: ${item.video_filename}`,
         detail: item.completed_at
-          ? `Processed ${new Date(item.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${frameNote} — logs & behavior updated`
-          : `Detection complete${frameNote} — logs & behavior updated`,
+          ? `Processed ${new Date(item.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${frameNote} — click to view video summary`
+          : `Detection complete${frameNote} — click to view video summary`,
         tone: 'success',
-        tab: 'datasets',
+        tab: 'queue',
+        videoFilename: item.video_filename,
       });
     }
 
     return items;
-  }, [queueError, queueStatus, latestLiveSensor]);
+  }, [queueError, queueStatus, potentialStressAlerts]);
 
   const unreadNotificationsCount = useMemo(
     () => systemNotifications.filter((n) => !readNotificationIds[n.id]).length,
@@ -2832,6 +2850,15 @@ export default function DashboardPage() {
                             onClick={() => {
                               markNotificationsRead([notif.id]);
                               handleTabChange(notif.tab);
+                              if (notif.tab === 'queue' && notif.videoFilename) {
+                                setVideoFocusRequest({ video: notif.videoFilename, nonce: Date.now() });
+                              } else if (notif.tab === 'results' && notif.birdId) {
+                                setBehaviorFocusRequest({
+                                  birdId: notif.birdId,
+                                  date: notif.date,
+                                  nonce: Date.now(),
+                                });
+                              }
                               setNotificationsOpen(false);
                             }}
                             className={`flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-slate-50 ${isUnread ? 'bg-orange-50/40' : 'bg-white'
@@ -3057,14 +3084,18 @@ export default function DashboardPage() {
         {/* RESULTS TAB (kept mounted once visited to preserve filters across tab switches) */}
         {visitedTabs.results && (
           <div className={activeTab === 'results' ? 'block' : 'hidden'}>
-            <BehaviorResultsTab key={dataVersion} isActive={activeTab === 'results'} />
+            <BehaviorResultsTab
+              key={dataVersion}
+              isActive={activeTab === 'results'}
+              focusRequest={behaviorFocusRequest}
+            />
           </div>
         )}
 
         {/* VIDEO LOGS TAB (kept mounted once visited to preserve filters & summary cache) */}
         {visitedTabs.queue && (
           <div className={activeTab === 'queue' ? 'block' : 'hidden'}>
-            <VideoLogsTab key={dataVersion} />
+            <VideoLogsTab key={dataVersion} focusRequest={videoFocusRequest} />
           </div>
         )}
 

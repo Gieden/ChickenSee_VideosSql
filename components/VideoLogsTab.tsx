@@ -77,7 +77,11 @@ interface CachedSummaryPayload {
   hourlyGroups: HourlyObservationGroup[];
 }
 
-export default function VideoLogsTab() {
+interface VideoLogsTabProps {
+  focusRequest?: { video: string; nonce: number } | null;
+}
+
+export default function VideoLogsTab({ focusRequest }: VideoLogsTabProps = {}) {
   const [videos, setVideos] = useState<VideoLogEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +104,7 @@ export default function VideoLogsTab() {
   const [summaryLoading, setSummaryLoading] = useState<boolean>(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const summaryCacheRef = useRef<Map<string, CachedSummaryPayload>>(new Map());
+  const lastHandledFocusNonceRef = useRef<number>(0);
 
   const fetchVideos = useCallback(async (forceRefresh = false) => {
     setLoading(true);
@@ -194,6 +199,22 @@ export default function VideoLogsTab() {
       setSummaryLoading(false);
     }
   }, [videos]);
+
+  // When redirected from a notification, expand that video's date group and open its summary modal
+  useEffect(() => {
+    if (!focusRequest || !focusRequest.video || videos.length === 0) return;
+    if (lastHandledFocusNonceRef.current === focusRequest.nonce) return;
+    const targetLower = focusRequest.video.toLowerCase();
+    const match = videos.find(
+      (v) => v.video.toLowerCase() === targetLower || v.video.toLowerCase().includes(targetLower),
+    );
+    if (!match) return;
+    lastHandledFocusNonceRef.current = focusRequest.nonce;
+    setDateFilter('all');
+    setHourFilter('all');
+    setCollapsedDates((prev) => ({ ...prev, [match.date]: false }));
+    void handleOpenSummary(match);
+  }, [focusRequest, videos, handleOpenSummary]);
 
   const handleOpenDaySummary = useCallback(async (dateKey: string, fallbackEntries: VideoLogEntry[]) => {
     // Always use all recorded videos for this date so the header hour indicators match the full-day API query

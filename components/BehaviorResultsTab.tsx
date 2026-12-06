@@ -573,9 +573,16 @@ function getDailyPotentialStressFactors(
   };
 }
 
-export default function BehaviorResultsTab({ isActive = true }: { isActive?: boolean }) {
+export default function BehaviorResultsTab({
+  isActive = true,
+  focusRequest = null,
+}: {
+  isActive?: boolean;
+  focusRequest?: { birdId: string; date?: string; nonce: number } | null;
+}) {
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
+  const lastHandledFocusNonceRef = useRef<number>(0);
   const [intervals, setIntervals] = useState<IntervalTelemetry[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isBackgroundSyncing, setIsBackgroundSyncing] = useState<boolean>(false);
@@ -588,6 +595,20 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
   const [videosByDate, setVideosByDate] = useState<Record<string, ProcessedVideoEntry[]>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  // When redirected from a Potential Stress notification, jump directly to Detailed Results for that bird & date
+  useEffect(() => {
+    if (!focusRequest || lastHandledFocusNonceRef.current === focusRequest.nonce) return;
+    lastHandledFocusNonceRef.current = focusRequest.nonce;
+    if (focusRequest.birdId) {
+      setSelectedBirdId(focusRequest.birdId);
+    }
+    if (focusRequest.date) {
+      setDateFilterMode('single');
+      setSingleDate(focusRequest.date);
+    }
+    setViewMode('detailed');
+  }, [focusRequest]);
 
   useEffect(() => {
     let active = true;
