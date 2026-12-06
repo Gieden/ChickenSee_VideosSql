@@ -1792,81 +1792,6 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
 
   return (
     <div className="space-y-6 text-slate-800">
-      {/* ──────────────────────── 1. CHICKEN PROFILES (COMPACT 7-CARD BAR) ──────────────────────── */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">Chicken Profiles</h2>
-          <span className="rounded-full border border-orange-300 bg-orange-50/80 px-3 py-1 text-[10px] font-bold tracking-wider text-orange-700 uppercase">
-            {selectedBirdId === 'all_chicken' ? 'FLOCK VIEW' : 'INDIVIDUAL VIEW'}
-          </span>
-        </div>
-
-        {/* Compact Single-Row 7-Card Selector (All Chicken + Hen 1–5 + Rooster) */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
-          {dynamicProfiles.map((chicken) => {
-            const isSelected = selectedBirdId === chicken.id;
-            const isAll = chicken.id === 'all_chicken';
-            const isRooster = chicken.id === 'rooster';
-            const isWhiteTag = chicken.tagColorHex.toLowerCase() === '#ffffff';
-            const henMatch = chicken.name.match(/^Hen(\d+)\s*\((.+)\)$/i);
-            const primaryLabel = isAll
-              ? 'All Chicken'
-              : isRooster
-                ? 'Rooster'
-                : henMatch
-                  ? `Hen ${henMatch[1]}:`
-                  : chicken.name;
-            const secondaryLabel = henMatch
-              ? henMatch[2] === 'YellowGreen'
-                ? 'Yellow-Green'
-                : henMatch[2]
-              : null;
-
-            return (
-              <button
-                key={chicken.id}
-                type="button"
-                onClick={() => setSelectedBirdId(chicken.id)}
-                className={`group flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-left transition-all duration-150 ${isSelected
-                  ? 'border-orange-400 bg-orange-50/80 shadow-xs ring-1 ring-orange-200/80'
-                  : 'border-slate-200/90 bg-white hover:border-orange-300 hover:bg-orange-50/30'
-                  }`}
-              >
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
-                  style={{
-                    backgroundColor:
-                      isAll || isWhiteTag ? '#f8fafc' : `${chicken.tagColorHex}18`,
-                    borderColor:
-                      isAll || isWhiteTag ? '#e2e8f0' : `${chicken.tagColorHex}40`,
-                  }}
-                >
-                  <Bird
-                    className="h-4 w-4"
-                    style={{
-                      color: isAll || isWhiteTag ? '#475569' : chicken.tagColorHex,
-                    }}
-                  />
-                </div>
-                <div className="min-w-0 leading-tight">
-                  <div className="truncate text-xs font-bold text-slate-900">
-                    {primaryLabel}
-                  </div>
-                  {secondaryLabel && (
-                    <div
-                      className={`mt-0.5 truncate text-[11px] font-medium ${isSelected ? 'text-orange-800' : 'text-slate-500'
-                        }`}
-                    >
-                      {secondaryLabel}
-                    </div>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       {/* ──────────────────────── VIEW MODE SWITCHER (Overview | Detailed Results) ──────────────────────── */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -1957,6 +1882,83 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
           </button>
         </div>
       </div>
+
+      {/* ──────────────────────── 1. CHICKEN PROFILES (DETAILED RESULTS TAB ONLY) ──────────────────────── */}
+      {viewMode === 'detailed' && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900">Chicken Profiles</h2>
+            <span className="rounded-full border border-orange-300 bg-orange-50/80 px-3 py-1 text-[10px] font-bold tracking-wider text-orange-700 uppercase">
+              {selectedBirdId === 'all_chicken' ? 'FLOCK VIEW' : 'INDIVIDUAL VIEW'}
+            </span>
+          </div>
+
+          {/* Compact Single-Row 7-Card Selector (All Chicken + Hen 1–5 + Rooster) */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+            {dynamicProfiles.map((chicken) => {
+              const isSelected = selectedBirdId === chicken.id;
+              const isAll = chicken.id === 'all_chicken';
+              const isRooster = chicken.id === 'rooster';
+              const isWhiteTag = chicken.tagColorHex.toLowerCase() === '#ffffff';
+              const henMatch = chicken.name.match(/^Hen(\d+)\s*\((.+)\)$/i);
+              const primaryLabel = isAll
+                ? 'All Chicken'
+                : isRooster
+                  ? 'Rooster'
+                  : henMatch
+                    ? `Hen ${henMatch[1]}:`
+                    : chicken.name;
+              const secondaryLabel = henMatch
+                ? henMatch[2] === 'YellowGreen'
+                  ? 'Yellow-Green'
+                  : henMatch[2]
+                : null;
+
+              return (
+                <button
+                  key={chicken.id}
+                  type="button"
+                  onClick={() => setSelectedBirdId(chicken.id)}
+                  className={`group flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-left transition-all duration-150 ${isSelected
+                    ? 'border-orange-400 bg-orange-50/80 shadow-xs ring-1 ring-orange-200/80'
+                    : 'border-slate-200/90 bg-white hover:border-orange-300 hover:bg-orange-50/30'
+                    }`}
+                >
+                  <div
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+                    style={{
+                      backgroundColor:
+                        isAll || isWhiteTag ? '#f8fafc' : `${chicken.tagColorHex}18`,
+                      borderColor:
+                        isAll || isWhiteTag ? '#e2e8f0' : `${chicken.tagColorHex}40`,
+                    }}
+                  >
+                    <Bird
+                      className="h-4 w-4"
+                      style={{
+                        color: isAll || isWhiteTag ? '#475569' : chicken.tagColorHex,
+                      }}
+                    />
+                  </div>
+                  <div className="min-w-0 leading-tight">
+                    <div className="truncate text-xs font-bold text-slate-900">
+                      {primaryLabel}
+                    </div>
+                    {secondaryLabel && (
+                      <div
+                        className={`mt-0.5 truncate text-[11px] font-medium ${isSelected ? 'text-orange-800' : 'text-slate-500'
+                          }`}
+                      >
+                        {secondaryLabel}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ──────────────────────── RANGE FILTER TOOLBAR ──────────────────────── */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
