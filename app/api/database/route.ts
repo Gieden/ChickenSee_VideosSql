@@ -51,6 +51,10 @@ export async function GET(req: NextRequest) {
   const offset = parseInt(searchParams.get('offset') || '0', 10);
 
   const isListOnlyRequest = !targetFile && !targetTable;
+  if (forceRefresh) {
+    averagesCache.clear();
+    listResponseCache = null;
+  }
   if (
     isListOnlyRequest &&
     !forceRefresh &&
@@ -92,9 +96,13 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // 1. Directory/File Filtering: Only sensors.sqlite files
+  // 1. Directory/File Filtering: Only official rec_YYYY-MM-DD_HH-MM-SS_* sensors.sqlite files
   const rawDatabases = await listSyncedDatabases();
-  const databases = rawDatabases.filter((d) => d.pathname.toLowerCase() === 'sensors.sqlite');
+  const databases = rawDatabases.filter(
+    (d) =>
+      d.pathname.toLowerCase() === 'sensors.sqlite' &&
+      Boolean(d.sessionFolder && /^rec_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d+$/i.test(d.sessionFolder)),
+  );
 
   if (!databases.length) {
     return NextResponse.json(
@@ -129,7 +137,7 @@ export async function GET(req: NextRequest) {
       const folder = base.slice('sensor_summary_'.length, -'.json'.length);
       if (folder) sensorSummaryMap.set(folder, sf.storagePath || `results/${base}`);
     }
-  } catch {}
+  } catch { }
 
   const enrichOne = async (dbMeta: SyncedFileMeta): Promise<SyncedFileMeta & { averages: SensorAverages }> => {
     const cacheKey = `${dbMeta.storagePath}:${dbMeta.size}`;
@@ -162,7 +170,7 @@ export async function GET(req: NextRequest) {
             `results/sensor_summary_${dbMeta.sessionFolder}.json`,
             Buffer.from(JSON.stringify(avg), 'utf-8'),
             'application/json',
-          ).catch(() => {});
+          ).catch(() => { });
         }
       } catch {
         avg = {
