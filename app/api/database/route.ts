@@ -132,20 +132,41 @@ export async function GET(req: NextRequest) {
     let derivedSessionTime = dbMeta.sessionTime;
     const folderHasDate = /\d{4}\s*[-_]\s*\d{2}\s*[-_]\s*\d{2}/.test(dbMeta.sessionFolder || '');
 
+    // Format SQLite timestamps in PHT wall-clock time so Vercel (UTC) never shifts 7:00 AM to 11:00 PM
+    const formatWallClockTime12 = (rawTs: string): string | null => {
+      const m = String(rawTs || '').match(/(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/);
+      if (m && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(rawTs.trim())) {
+        const h24 = Number.parseInt(m[4], 10);
+        const min = m[5];
+        const period = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        return `${h12}:${min} ${period}`;
+      }
+      const d = new Date(rawTs);
+      if (Number.isNaN(d.getTime())) return null;
+      return d.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'Asia/Manila',
+      });
+    };
+
     if (avg?.startedAt) {
       const startGrouping = formatDateGroupingFromIso(avg.startedAt);
       if (!folderHasDate) {
         derivedDateKey = startGrouping.dateKey;
         derivedDateLabel = startGrouping.dateLabel;
       }
+      const startTimeStr = formatWallClockTime12(avg.startedAt) || startGrouping.sessionTime;
       if (avg.endedAt) {
-        const endGrouping = formatDateGroupingFromIso(avg.endedAt);
+        const endTimeStr = formatWallClockTime12(avg.endedAt);
         derivedSessionTime =
-          startGrouping.sessionTime !== endGrouping.sessionTime
-            ? `${startGrouping.sessionTime} – ${endGrouping.sessionTime}`
-            : startGrouping.sessionTime;
+          endTimeStr && startTimeStr !== endTimeStr
+            ? `${startTimeStr} – ${endTimeStr}`
+            : startTimeStr;
       } else {
-        derivedSessionTime = startGrouping.sessionTime;
+        derivedSessionTime = startTimeStr;
       }
     }
 
