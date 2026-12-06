@@ -272,6 +272,8 @@ export async function GET(req: NextRequest) {
   }
 
   const groupedByDate: DateGroupedSensors[] = Array.from(groupsMap.values()).map((g) => {
+    // Sort hourly folders chronologically ascending (7:00 AM -> 5:00 PM)
+    g.files.sort((a, b) => (a.sessionFolder || a.storagePath).localeCompare(b.sessionFolder || b.storagePath));
     let unifiedFile: (SyncedFileMeta & { averages: SensorAverages }) | undefined;
 
     // Only create a unified multi-session summary when there are genuinely 2+ distinct recording sessions on this date
@@ -297,8 +299,8 @@ export async function GET(req: NextRequest) {
       const minSnds = g.files.map((f) => f.averages?.minSoundDb).filter((v): v is number => v !== null && v !== undefined);
       const maxSnds = g.files.map((f) => f.averages?.maxSoundDb).filter((v): v is number => v !== null && v !== undefined);
 
-      const earliestSession = g.files[g.files.length - 1];
-      const latestSession = g.files[0];
+      const earliestSession = g.files[0];
+      const latestSession = g.files[g.files.length - 1];
       const timeRange =
         earliestSession.sessionTime && latestSession.sessionTime && earliestSession.sessionTime !== latestSession.sessionTime
           ? `${earliestSession.sessionTime} – ${latestSession.sessionTime}`

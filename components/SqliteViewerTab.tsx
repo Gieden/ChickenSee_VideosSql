@@ -1103,14 +1103,18 @@ export default function SqliteViewerTab() {
                           </button>
                         </div>
                         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                          {group.files.map((file, fileIdx) => renderFileCard(file, fileIdx))}
+                          {[...group.files]
+                            .sort((a, b) => (a.sessionFolder || a.storagePath).localeCompare(b.sessionFolder || b.storagePath))
+                            .map((file, fileIdx) => renderFileCard(file, fileIdx))}
                         </div>
                       </div>
                     )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    {group.files.map((file, fileIdx) => renderFileCard(file, fileIdx))}
+                    {[...group.files]
+                      .sort((a, b) => (a.sessionFolder || a.storagePath).localeCompare(b.sessionFolder || b.storagePath))
+                      .map((file, fileIdx) => renderFileCard(file, fileIdx))}
                   </div>
                 )}
               </div>
