@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AUTH_COOKIE_NAME, verifySessionToken } from '@/lib/auth';
-import { downloadStorageFile, formatDateGroupingFromIso, listStorageFiles, listSyncedDatabases, SyncedFileMeta } from '@/lib/supabase-storage';
+import {
+  downloadStorageFile,
+  formatDateGroupingFromIso,
+  listStorageFiles,
+  listSyncedDatabases,
+  SyncedFileMeta,
+  uploadStorageFile,
+} from '@/lib/supabase-storage';
 import {
   openDatabaseFromBytes,
   getDatabaseTables,
@@ -13,8 +20,10 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-// In-memory cache for sensor averages so repeated listing is instant
+// In-memory cache for sensor averages & full list payload so repeated loads are instant
 const averagesCache = new Map<string, { averages: SensorAverages; size: number }>();
+const LIST_RESPONSE_CACHE_TTL_MS = 120 * 1000; // 2 minutes
+let listResponseCache: { ts: number; body: Record<string, unknown> } | null = null;
 
 export interface DateGroupedSensors {
   dateKey: string;
@@ -35,8 +44,24 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const targetFile = searchParams.get('file');
   const targetTable = searchParams.get('table');
+  const forceRefresh = searchParams.get('refresh') === 'true';
   const limit = parseInt(searchParams.get('limit') || '50', 10);
   const offset = parseInt(searchParams.get('offset') || '0', 10);
+
+  const isListOnlyRequest = !targetFile && !targetTable;
+  if (
+    isListOnlyRequest &&
+    !forceRefresh &&
+    listResponseCache &&
+    Date.now() - listResponseCache.ts < LIST_RESPONSE_CACHE_TTL_MS
+  ) {
+    return NextResponse.json(listResponseCache.body, {
+      headers: {
+        'Cache-Control': 'private, max-age=60, stale-while-revalidate=120',
+        'X-ChickenSee-Cache': 'HIT',
+      },
+    });
+  }
 
   // 1. Directory/File Filtering: Only sensors.sqlite files
   const rawDatabases = await listSyncedDatabases();
@@ -102,6 +127,14 @@ export async function GET(req: NextRequest) {
         avg = calculateSensorAverages(db);
         db.close();
         averagesCache.set(cacheKey, { averages: avg, size: dbMeta.size });
+        // Persist tiny (~0.5 KB) sidecar once so future cold starts never re-download this 6 MB SQLite file
+        if (dbMeta.sessionFolder && avg.totalReadings > 0) {
+          void uploadStorageFile(
+            `results/sensor_summary_${dbMeta.sessionFolder}.json`,
+            Buffer.from(JSON.stringify(avg), 'utf-8'),
+            'application/json',
+          ).catch(() => {});
+        }
       } catch {
         avg = {
           totalReadings: 0,
@@ -180,8 +213,8 @@ export async function GET(req: NextRequest) {
   };
 
   const enrichedFiles: Array<SyncedFileMeta & { averages: SensorAverages }> = [];
-  for (let i = 0; i < databases.length; i += 4) {
-    const batch = databases.slice(i, i + 4);
+  for (let i = 0; i < databases.length; i += 12) {
+    const batch = databases.slice(i, i + 12);
     const batchResults = await Promise.all(batch.map(enrichOne));
     enrichedFiles.push(...batchResults);
   }
@@ -384,27 +417,32 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json(
-    {
-      databases: enrichedFiles,
-      groupedByDate,
-      overview,
-      currentFile: selectedDbMeta.storagePath,
-      tables,
-      tableCounts,
-      selectedTable: activeTable,
-      recordingSummary,
-      queryResult,
-      pagination: {
-        limit,
-        offset,
-      },
+  const responseBody = {
+    databases: enrichedFiles,
+    groupedByDate,
+    overview,
+    currentFile: selectedDbMeta.storagePath,
+    tables,
+    tableCounts,
+    selectedTable: activeTable,
+    recordingSummary,
+    queryResult,
+    pagination: {
+      limit,
+      offset,
     },
-    {
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        Pragma: 'no-cache',
-      },
+  };
+
+  if (isListOnlyRequest) {
+    listResponseCache = { ts: Date.now(), body: responseBody };
+  }
+
+  return NextResponse.json(responseBody, {
+    headers: {
+      'Cache-Control': forceRefresh
+        ? 'no-store, no-cache, must-revalidate'
+        : 'private, max-age=60, stale-while-revalidate=120',
+      'X-ChickenSee-Cache': 'MISS',
     },
-  );
+  });
 }

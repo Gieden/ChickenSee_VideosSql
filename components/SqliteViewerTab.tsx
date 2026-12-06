@@ -107,6 +107,13 @@ interface DatabaseOverview {
   avgSoundDb: number | null;
 }
 
+const CLIENT_DB_CACHE_TTL_MS = 120 * 1000; // 2-minute client cache for instant tab switches
+let clientDatabaseCache: {
+  ts: number;
+  groupedByDate: DateGroupedSessions[];
+  overview: DatabaseOverview | null;
+} | null = null;
+
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
   const k = 1024;
@@ -338,20 +345,32 @@ export default function SqliteViewerTab() {
   const modalOpenRef = useRef(false);
   modalOpenRef.current = Boolean(selectedSession);
 
-  // Fetch SQLite files and aggregations from API (supports silent real-time polling)
-  const fetchDatabases = useCallback(async (silent = false) => {
+  // Fetch SQLite files and aggregations from API (cached for 2m to keep Vercel/Supabase usage low)
+  const fetchDatabases = useCallback(async (silent = false, forceRefresh = false) => {
+    if (!forceRefresh && clientDatabaseCache && Date.now() - clientDatabaseCache.ts < CLIENT_DB_CACHE_TTL_MS) {
+      setGroupedDatabases(clientDatabaseCache.groupedByDate);
+      setOverview(clientDatabaseCache.overview);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
     try {
       if (!silent) {
         setLoading(true);
         setError(null);
       }
-      const res = await fetch(`/api/database?_t=${Date.now()}`, { cache: 'no-store' });
+      const url = forceRefresh ? `/api/database?refresh=true&_t=${Date.now()}` : '/api/database';
+      const res = await fetch(url, { cache: forceRefresh ? 'no-store' : 'default' });
       if (!res.ok) {
         throw new Error(`Failed to load databases (HTTP ${res.status})`);
       }
       const data = await res.json();
-      setGroupedDatabases(data.groupedByDate || []);
-      setOverview(data.overview || null);
+      const nextGrouped = data.groupedByDate || [];
+      const nextOverview = data.overview || null;
+      clientDatabaseCache = { ts: Date.now(), groupedByDate: nextGrouped, overview: nextOverview };
+      setGroupedDatabases(nextGrouped);
+      setOverview(nextOverview);
     } catch (err: any) {
       console.error('Error fetching SQLite databases:', err);
       if (!silent) {
@@ -363,16 +382,16 @@ export default function SqliteViewerTab() {
   }, []);
 
   useEffect(() => {
-    fetchDatabases(false);
-    // Background polling every 60s only when tab is visible AND detail modal is closed
+    fetchDatabases(false, false);
+    // Low-frequency background polling every 3 minutes only when tab is visible AND detail modal is closed
     const timer = window.setInterval(() => {
       if (
         !modalOpenRef.current &&
         (typeof document === 'undefined' || document.visibilityState === 'visible')
       ) {
-        fetchDatabases(true);
+        fetchDatabases(true, false);
       }
-    }, 60000);
+    }, 180000);
     return () => window.clearInterval(timer);
   }, [fetchDatabases]);
 
@@ -785,7 +804,7 @@ export default function SqliteViewerTab() {
             </div>
 
             <button
-              onClick={() => fetchDatabases(false)}
+              onClick={() => fetchDatabases(false, true)}
               disabled={loading}
               className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50"
             >
@@ -893,7 +912,7 @@ export default function SqliteViewerTab() {
                 <p className="font-bold">Could not load sensor databases</p>
                 <p className="text-xs text-red-600 mt-1">{error}</p>
                 <button
-                  onClick={() => fetchDatabases(false)}
+                  onClick={() => fetchDatabases(false, true)}
                   className="mt-3 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-red-700"
                 >
                   Retry Connection
