@@ -4,7 +4,7 @@ local-storage/
 agent/
 scripts/
 startup/
-Archive/
+/Archive/
 database_exports/
 dataset/
 dataset_head/

@@ -1,7 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
-import initSqlJs from 'sql.js';
 import { AUTH_COOKIE_NAME, getSession, isAdmin, verifyMasterAdminPassword } from '@/lib/auth';
 import { authenticateStaff } from '@/lib/staff-accounts';
 import {
