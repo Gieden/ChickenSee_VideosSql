@@ -23,6 +23,8 @@ export const maxDuration = 60;
 // In-memory cache for sensor averages & full list payload so repeated loads are instant
 const averagesCache = new Map<string, { averages: SensorAverages; size: number }>();
 const LIST_RESPONSE_CACHE_TTL_MS = 120 * 1000; // 2 minutes
+const CLOUD_INDEX_PATH = 'results/sensor_database_index.json';
+const CLOUD_INDEX_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes before auto-refreshing cloud index
 let listResponseCache: { ts: number; body: Record<string, unknown> } | null = null;
 
 export interface DateGroupedSensors {
@@ -61,6 +63,33 @@ export async function GET(req: NextRequest) {
         'X-ChickenSee-Cache': 'HIT',
       },
     });
+  }
+
+  // Fast path on Vercel cold start: read single ~25 KB pre-aggregated index instead of 138 Supabase calls
+  if (isListOnlyRequest && !forceRefresh) {
+    try {
+      const idxBlob = await downloadStorageFile(CLOUD_INDEX_PATH);
+      const parsed = JSON.parse(await idxBlob.text()) as {
+        generatedAt?: number;
+        body?: Record<string, unknown>;
+      };
+      if (
+        parsed?.body &&
+        Array.isArray(parsed.body.groupedByDate) &&
+        typeof parsed.generatedAt === 'number' &&
+        Date.now() - parsed.generatedAt < CLOUD_INDEX_MAX_AGE_MS
+      ) {
+        listResponseCache = { ts: Date.now(), body: parsed.body };
+        return NextResponse.json(parsed.body, {
+          headers: {
+            'Cache-Control': 'private, max-age=60, stale-while-revalidate=120',
+            'X-ChickenSee-Cache': 'INDEX-HIT',
+          },
+        });
+      }
+    } catch {
+      // Index missing or stale — fall through and rebuild once
+    }
   }
 
   // 1. Directory/File Filtering: Only sensors.sqlite files
@@ -435,6 +464,16 @@ export async function GET(req: NextRequest) {
 
   if (isListOnlyRequest) {
     listResponseCache = { ts: Date.now(), body: responseBody };
+    // Persist single ~25 KB index file to Supabase Storage so future cold starts load in < 1s
+    try {
+      await uploadStorageFile(
+        CLOUD_INDEX_PATH,
+        Buffer.from(JSON.stringify({ generatedAt: Date.now(), body: responseBody }), 'utf-8'),
+        'application/json',
+      );
+    } catch {
+      // Non-fatal
+    }
   }
 
   return NextResponse.json(responseBody, {
