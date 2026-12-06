@@ -22,7 +22,7 @@ interface HourlyBehaviorLogsCardProps {
 const PERIOD_GROUPS: Array<{ key: 'MORNING' | 'MID-DAY' | 'AFTERNOON'; hours: number[] }> = [
   { key: 'MORNING', hours: [7, 8, 9] },
   { key: 'MID-DAY', hours: [10, 11, 12, 13] },
-  { key: 'AFTERNOON', hours: [14, 15, 16, 17] },
+  { key: 'AFTERNOON', hours: [14, 15, 16] },
 ];
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -44,10 +44,14 @@ function formatDurationCompact(seconds: number): string {
   return `${mins}m ${secs}s`;
 }
 
-function formatHourFallback(h: number): string {
-  const period = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12} ${period}`;
+function formatHourRange(h: number): string {
+  const startP = h >= 12 ? 'PM' : 'AM';
+  const startH = h % 12 === 0 ? 12 : h % 12;
+  const end24 = (h + 1) % 24;
+  const endP = end24 >= 12 ? 'PM' : 'AM';
+  const endH = end24 % 12 === 0 ? 12 : end24 % 12;
+  if (startP === endP) return `${startH}–${endH} ${endP}`;
+  return `${startH} ${startP}–${endH} ${endP}`;
 }
 
 export default function HourlyBehaviorLogsCard({
@@ -513,7 +517,10 @@ export default function HourlyBehaviorLogsCard({
                           </div>
                         </td>
                       </tr>
-                      {group.hours.map((h) => {
+                      {(group.key === 'AFTERNOON' && rowByHour.get(17)?.integrity === 'intact'
+                        ? [...group.hours, 17]
+                        : group.hours
+                      ).map((h) => {
                         const row = rowByHour.get(h);
                         const integrity = row?.integrity || 'unavailable';
                         const isIntact = integrity === 'intact';
@@ -528,7 +535,7 @@ export default function HourlyBehaviorLogsCard({
                             className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/70 transition-colors"
                           >
                             <td className="py-3 pr-4 font-medium text-slate-700 whitespace-nowrap">
-                              {row?.hourLabel || formatHourFallback(h)}
+                              {formatHourRange(h)}
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
                               {renderMetricValue(

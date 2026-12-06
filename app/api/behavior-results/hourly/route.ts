@@ -143,14 +143,18 @@ interface BirdAccum {
 }
 
 function formatHourShort(h: number): string {
-  const period = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12} ${period}`;
+  const startP = h >= 12 ? 'PM' : 'AM';
+  const startH = h % 12 === 0 ? 12 : h % 12;
+  const end24 = (h + 1) % 24;
+  const endP = end24 >= 12 ? 'PM' : 'AM';
+  const endH = end24 % 12 === 0 ? 12 : end24 % 12;
+  if (startP === endP) return `${startH}–${endH} ${endP}`;
+  return `${startH} ${startP}–${endH} ${endP}`;
 }
 
 function getPeriod(h: number): 'MORNING' | 'MID-DAY' | 'AFTERNOON' {
-  if (h < 12) return 'MORNING';
-  if (h === 12) return 'MID-DAY';
+  if (h <= 9) return 'MORNING';
+  if (h <= 13) return 'MID-DAY';
   return 'AFTERNOON';
 }
 
