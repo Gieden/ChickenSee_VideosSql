@@ -930,8 +930,11 @@ export default function SqliteViewerTab() {
               </p>
             </div>
           ) : (
-            filteredGroups.map((group) => (
-              <div key={group.dateKey} className="space-y-3">
+            filteredGroups.map((group, idx) => (
+              <div
+                key={group.dateKey}
+                className={`space-y-3 ${idx > 0 ? 'border-t-2 border-slate-200 pt-7' : ''}`}
+              >
                 {/* Date Group Heading */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-2.5">
                   <div className="flex items-center gap-2.5">
