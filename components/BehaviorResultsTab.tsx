@@ -2347,6 +2347,43 @@ export default function BehaviorResultsTab({ isActive = true }: { isActive?: boo
                 style={{ maxHeight: '380px' }}
                 onMouseLeave={() => setHoveredIntervalId(null)}
               >
+                {/* Vertical Hourly Column Bands & Separator Gridlines */}
+                {visibleChartIntervals.map((interval, idx) => {
+                  const colX = chartConfig.PAD_LEFT + idx * chartConfig.slotW;
+                  return (
+                    <g key={`vgrid-${interval.id}`}>
+                      {idx % 2 === 1 && (
+                        <rect
+                          x={colX}
+                          y={chartConfig.PAD_TOP}
+                          width={chartConfig.slotW}
+                          height={chartConfig.innerH}
+                          fill="#f8fafc"
+                        />
+                      )}
+                      <line
+                        x1={colX}
+                        y1={chartConfig.PAD_TOP}
+                        x2={colX}
+                        y2={chartConfig.PAD_TOP + chartConfig.innerH}
+                        stroke={idx === 0 ? '#cbd5e1' : '#cbd5e1'}
+                        strokeWidth={idx === 0 ? '1' : '0.9'}
+                        strokeDasharray={idx === 0 ? undefined : '3 3'}
+                      />
+                    </g>
+                  );
+                })}
+                {visibleChartIntervals.length > 0 && (
+                  <line
+                    x1={chartConfig.W - chartConfig.PAD_RIGHT}
+                    y1={chartConfig.PAD_TOP}
+                    x2={chartConfig.W - chartConfig.PAD_RIGHT}
+                    y2={chartConfig.PAD_TOP + chartConfig.innerH}
+                    stroke="#cbd5e1"
+                    strokeWidth="1"
+                  />
+                )}
+
                 {/* Horizontal Gridlines & Y-Axis Labels (0, 10, 20, ..., 100) */}
                 {chartConfig.yTicks.map((tickVal) => {
                   const y = chartConfig.valToY(tickVal);
