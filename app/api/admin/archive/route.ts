@@ -9,9 +9,8 @@ import {
   archiveDataByScope,
   listArchiveFilesAsync,
 } from '@/lib/data-archive';
-import { listSyncedDatabases } from '@/lib/supabase-storage';
-import { DEFAULT_SAMPLE_INTERVALS } from '@/lib/default-telemetry';
-import { normalizeIsoDate } from '@/lib/date-range';
+import { listStorageFiles, listSyncedDatabases } from '@/lib/supabase-storage';
+import { extractOfficialSessionFolder } from '@/lib/recording-template';
 import { clearBehaviorResultsCache } from '@/lib/behavior-cache';
 
 export const runtime = 'nodejs';
@@ -32,49 +31,43 @@ function requireAdmin(req: NextRequest) {
 }
 
 async function discoverActiveDates(archivedSet: Set<string>): Promise<string[]> {
-  const syncedDbs = await listSyncedDatabases({ includeArchived: false });
-  const dbDates = syncedDbs.map((d) => d.dateKey).filter((d): d is string => Boolean(d));
-  const sampleDates = DEFAULT_SAMPLE_INTERVALS.map((i) => i.date);
+  const discovered = new Set<string>();
+  const addFromRecName = (name: string) => {
+    const folder = extractOfficialSessionFolder(name);
+    if (!folder) return;
+    const m = folder.match(/^rec_(\d{4}-\d{2}-\d{2})_/i);
+    if (m) discovered.add(m[1]);
+  };
 
-  const analyticsDates: string[] = [];
-  const analyticsDbPath = path.join(process.cwd(), 'analytics', 'zampen_analytics.db');
-  if (fs.existsSync(analyticsDbPath)) {
-    try {
-      const SQL = await initSqlJs();
-      const db = new SQL.Database(fs.readFileSync(analyticsDbPath));
-      try {
-        const res = db.exec('SELECT DISTINCT substr(date_slot, 1, 10) FROM half_hour_metrics ORDER BY date_slot DESC');
-        const rows = res?.[0]?.values || [];
-        for (const r of rows) {
-          const norm = normalizeIsoDate(String(r[0] || ''));
-          if (norm) analyticsDates.push(norm);
-        }
-      } finally {
-        db.close();
-      }
-    } catch {
-      // ignore if analytics db cannot be queried
+  // 1. Official paired sensor database folders
+  try {
+    const syncedDbs = await listSyncedDatabases({ includeArchived: false });
+    for (const d of syncedDbs) {
+      if (d.sessionFolder) addFromRecName(d.sessionFolder);
     }
-  }
+  } catch {}
 
-  const queueDates: string[] = [];
-  const queueSnapPath = path.join(process.cwd(), 'data', 'results', 'queue_status.json');
-  if (fs.existsSync(queueSnapPath)) {
-    try {
-      const snap = JSON.parse(fs.readFileSync(queueSnapPath, 'utf-8'));
-      if (Array.isArray(snap?.items)) {
-        for (const item of snap.items) {
-          const rawD = String(item?.completed_at || item?.created_at || '').slice(0, 10);
-          const norm = normalizeIsoDate(rawD);
-          if (norm) queueDates.push(norm);
-        }
+  // 2. Official processed cloud results (behavior_summary_rec_* and frame_log_rec_*)
+  try {
+    const [sumFiles, flFiles] = await Promise.all([
+      listStorageFiles('results', 'behavior_summary_rec_'),
+      listStorageFiles('results', 'frame_log_rec_'),
+    ]);
+    for (const cf of sumFiles) {
+      const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+      if (base.startsWith('behavior_summary_') && base.endsWith('.json')) {
+        addFromRecName(base.slice('behavior_summary_'.length, -'.json'.length));
       }
-    } catch {
-      // ignore
     }
-  }
+    for (const cf of flFiles) {
+      const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
+      if (base.startsWith('frame_log_') && base.endsWith('.json')) {
+        addFromRecName(base.slice('frame_log_'.length, -'.json'.length));
+      }
+    }
+  } catch {}
 
-  return Array.from(new Set([...dbDates, ...analyticsDates, ...queueDates, ...sampleDates]))
+  return Array.from(discovered)
     .filter((d) => !archivedSet.has(d))
     .sort()
     .reverse();
