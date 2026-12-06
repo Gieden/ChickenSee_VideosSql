@@ -397,8 +397,8 @@ export default function HourlyBehaviorLogsCard({
             {isMultiDay ? 'Daily average behavior logs' : 'Hourly behavior logs'}
           </h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            {selectedBirdName}, compared with normal range
-            {activeRangeDescription ? ` · ${activeRangeDescription}` : ''}.
+            {selectedBirdName}
+            {activeRangeDescription ? ` · ${activeRangeDescription}` : ''}
           </p>
         </div>
 
