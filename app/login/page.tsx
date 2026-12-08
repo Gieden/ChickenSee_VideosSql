@@ -136,6 +136,14 @@ function LoginForm() {
         throw new Error(data.error || 'Authentication failed');
       }
 
+      // Clear any previously saved tab so a fresh login always opens on the Dashboard tab
+      try {
+        localStorage.removeItem('chickensee_active_tab');
+        sessionStorage.removeItem('chickensee_active_tab');
+      } catch {
+        // ignore
+      }
+
       // ── Show the success transition, then navigate after it completes ──
       const displayName = data.user?.username || username.trim();
       setSuccessName(displayName);

@@ -1282,7 +1282,7 @@ export default function DashboardPage() {
   const handleTabChange = useCallback((tab: DashboardTab) => {
     setActiveTab(tab);
     try {
-      localStorage.setItem('chickensee_active_tab', tab);
+      sessionStorage.setItem('chickensee_active_tab', tab);
       const url = new URL(window.location.href);
       url.searchParams.set('tab', tab);
       window.history.replaceState({}, '', url.toString());
@@ -1291,12 +1291,12 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Restore active tab on initial load from URL or localStorage
+  // Restore active tab on reload from URL or sessionStorage (fresh visits & logins default to Dashboard)
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
-      const savedTab = localStorage.getItem('chickensee_active_tab');
+      const savedTab = sessionStorage.getItem('chickensee_active_tab');
       const rawTab = tabParam || savedTab;
       if (rawTab === 'database') {
         setActiveTab('sensors');
@@ -1821,6 +1821,10 @@ export default function DashboardPage() {
       if (!response.ok) {
         throw new Error(`Logout failed (HTTP ${response.status}). Please try again.`);
       }
+      try {
+        localStorage.removeItem('chickensee_active_tab');
+        sessionStorage.removeItem('chickensee_active_tab');
+      } catch { /* ignore */ }
       router.push('/login');
       router.refresh();
     } catch (error) {
@@ -1839,7 +1843,11 @@ export default function DashboardPage() {
     timeoutMs: 15 * 60_000,
     warningMs: 20_000,
     onTimeout: async () => {
-      // Silent force-logout – clear cookie then redirect
+      // Silent force-logout – clear cookie & saved tab then redirect
+      try {
+        localStorage.removeItem('chickensee_active_tab');
+        sessionStorage.removeItem('chickensee_active_tab');
+      } catch { /* ignore */ }
       try { await fetch('/api/auth', { method: 'DELETE' }); } catch { /* ignore */ }
       router.push('/login?reason=inactivity');
       router.refresh();
@@ -2745,6 +2753,10 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={async () => {
+                  try {
+                    localStorage.removeItem('chickensee_active_tab');
+                    sessionStorage.removeItem('chickensee_active_tab');
+                  } catch { /* ignore */ }
                   try { await fetch('/api/auth', { method: 'DELETE' }); } catch { /* ignore */ }
                   router.push('/login');
                   router.refresh();
