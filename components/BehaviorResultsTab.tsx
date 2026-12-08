@@ -673,7 +673,8 @@ export default function BehaviorResultsTab({
   const [selectedBirdId, setSelectedBirdId] = useState<string>('hen1_yellow');
 
   // Date Filtering Mode: 'preset' | 'single' | 'range'
-  const [dateFilterMode, setDateFilterMode] = useState<'preset' | 'single' | 'range'>('preset');
+  // Default to 'single' so a fresh visit lands on the latest recorded date that actually has data
+  const [dateFilterMode, setDateFilterMode] = useState<'preset' | 'single' | 'range'>('single');
   const [selectedPreset, setSelectedPreset] = useState<string>('all');
   const [singleDate, setSingleDate] = useState<IsoDate | null>(null);
   const [specificDayModalOpen, setSpecificDayModalOpen] = useState<boolean>(false);
@@ -2217,566 +2218,566 @@ export default function BehaviorResultsTab({
         const avgSoundDb = avgField(filteredIntervals.map((iv) => iv.soundDb), 1);
 
         return (
-        <div className="space-y-6">
-          <PotentialStressReasonCard
-            selectedBirdId={selectedBird.id}
-            selectedBirdName={selectedBird.name}
-            activeDates={detailedDates}
-            activeRangeDescription={rangeDesc}
-            tempC={avgTempC}
-            humidityPct={avgHumPct}
-            ammoniaPpm={avgNh3Ppm}
-            soundDb={avgSoundDb}
-            parentLoading={isLoading}
-            refreshVersion={refreshKey}
-          />
-          <HourlyBehaviorLogsCard
-            selectedBirdId={selectedBird.id}
-            selectedBirdName={selectedBird.name}
-            activeDates={detailedDates}
-            parentLoading={isLoading}
-            refreshVersion={refreshKey}
-            activeRangeDescription={rangeDesc}
-          />
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
-            {/* Detail Header Row with Status Badge */}
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="h-2.5 w-2.5 rounded-full ring-1 ring-slate-300"
-                  style={{ backgroundColor: selectedBird.tagColorHex }}
-                />
-                <h3 className="text-lg font-bold text-slate-900">
-                  {selectedBird.name}
-                </h3>
+          <div className="space-y-6">
+            <PotentialStressReasonCard
+              selectedBirdId={selectedBird.id}
+              selectedBirdName={selectedBird.name}
+              activeDates={detailedDates}
+              activeRangeDescription={rangeDesc}
+              tempC={avgTempC}
+              humidityPct={avgHumPct}
+              ammoniaPpm={avgNh3Ppm}
+              soundDb={avgSoundDb}
+              parentLoading={isLoading}
+              refreshVersion={refreshKey}
+            />
+            <HourlyBehaviorLogsCard
+              selectedBirdId={selectedBird.id}
+              selectedBirdName={selectedBird.name}
+              activeDates={detailedDates}
+              parentLoading={isLoading}
+              refreshVersion={refreshKey}
+              activeRangeDescription={rangeDesc}
+            />
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
+              {/* Detail Header Row with Status Badge */}
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full ring-1 ring-slate-300"
+                    style={{ backgroundColor: selectedBird.tagColorHex }}
+                  />
+                  <h3 className="text-lg font-bold text-slate-900">
+                    {selectedBird.name}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`rounded-full px-3.5 py-1 text-xs font-bold text-white shadow-xs ${overallStatus === 'Normal' ? 'bg-emerald-500' : 'bg-amber-500'
+                      }`}
+                  >
+                    {overallStatus}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <span
-                  className={`rounded-full px-3.5 py-1 text-xs font-bold text-white shadow-xs ${overallStatus === 'Normal' ? 'bg-emerald-500' : 'bg-amber-500'
-                    }`}
+
+              {/* Section Title & Export Button */}
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <h4 className="text-sm sm:text-base font-bold text-slate-900">
+                  Behavior evidence alongside sensor conditions
+                </h4>
+                <button
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
                 >
-                  {overallStatus}
-                </span>
+                  <Download className="h-3.5 w-3.5 text-slate-400" />
+                  <span>Export CSV</span>
+                </button>
               </div>
-            </div>
 
-            {/* Section Title & Export Button */}
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <h4 className="text-sm sm:text-base font-bold text-slate-900">
-                Behavior evidence alongside sensor conditions
-              </h4>
-              <button
-                onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
-              >
-                <Download className="h-3.5 w-3.5 text-slate-400" />
-                <span>Export CSV</span>
-              </button>
-            </div>
+              {/* Chart Legends Block + Environmental Data Sorter (Above Chart) */}
+              <div className="flex flex-col gap-3 pt-1 lg:flex-row lg:items-start lg:justify-between">
+                <div className="space-y-2 text-xs font-medium">
+                  {/* Environmental Legends */}
+                  <div className="flex flex-wrap items-center gap-4">
+                    <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
+                      ENVIRONMENTAL DATA
+                    </span>
+                    {(envChartFilter === 'all' || envChartFilter === 'temp_hum') && (
+                      <>
+                        <span className="flex items-center gap-1.5 text-slate-700">
+                          <span className="w-3.5 border-t-2 border-[#ef4444]" />
+                          Temperature
+                        </span>
+                        <span className="flex items-center gap-1.5 text-slate-700">
+                          <span className="w-3.5 border-t-2 border-[#06b6d4]" />
+                          Humidity
+                        </span>
+                      </>
+                    )}
+                    {(envChartFilter === 'all' || envChartFilter === 'sound') && (
+                      <span className="flex items-center gap-1.5 text-slate-700">
+                        <span className="w-3.5 border-t-2 border-[#334155]" />
+                        Sound
+                      </span>
+                    )}
+                    {(envChartFilter === 'all' || envChartFilter === 'ammonia') && (
+                      <span className="flex items-center gap-1.5 text-slate-700">
+                        <span className="w-3.5 border-t-2 border-[#854d0e]" />
+                        Ammonia
+                      </span>
+                    )}
+                  </div>
 
-            {/* Chart Legends Block + Environmental Data Sorter (Above Chart) */}
-            <div className="flex flex-col gap-3 pt-1 lg:flex-row lg:items-start lg:justify-between">
-              <div className="space-y-2 text-xs font-medium">
-                {/* Environmental Legends */}
-                <div className="flex flex-wrap items-center gap-4">
-                  <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
-                    ENVIRONMENTAL DATA
-                  </span>
-                  {(envChartFilter === 'all' || envChartFilter === 'temp_hum') && (
-                    <>
-                      <span className="flex items-center gap-1.5 text-slate-700">
-                        <span className="w-3.5 border-t-2 border-[#ef4444]" />
-                        Temperature
-                      </span>
-                      <span className="flex items-center gap-1.5 text-slate-700">
-                        <span className="w-3.5 border-t-2 border-[#06b6d4]" />
-                        Humidity
-                      </span>
-                    </>
-                  )}
-                  {(envChartFilter === 'all' || envChartFilter === 'sound') && (
-                    <span className="flex items-center gap-1.5 text-slate-700">
-                      <span className="w-3.5 border-t-2 border-[#334155]" />
-                      Sound
+                  {/* Stress Behaviors Legends */}
+                  <div className="flex flex-wrap items-center gap-4">
+                    <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
+                      STRESS BEHAVIORS
                     </span>
-                  )}
-                  {(envChartFilter === 'all' || envChartFilter === 'ammonia') && (
                     <span className="flex items-center gap-1.5 text-slate-700">
-                      <span className="w-3.5 border-t-2 border-[#854d0e]" />
-                      Ammonia
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#60a5fa]" />
+                      Reduced Feeding Activity
                     </span>
-                  )}
+                    <span className="flex items-center gap-1.5 text-slate-700">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#f59e0b]" />
+                      Reduced Drinking Activity
+                    </span>
+                    <span className="flex items-center gap-1.5 text-slate-700">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#10b981]" />
+                      Social Isolation
+                    </span>
+                    <span className="flex items-center gap-1.5 text-slate-700">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#a855f7]" />
+                      Reduced Locomotor Activity
+                    </span>
+                  </div>
                 </div>
 
-                {/* Stress Behaviors Legends */}
-                <div className="flex flex-wrap items-center gap-4">
-                  <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
-                    STRESS BEHAVIORS
-                  </span>
-                  <span className="flex items-center gap-1.5 text-slate-700">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#60a5fa]" />
-                    Reduced Feeding Activity
-                  </span>
-                  <span className="flex items-center gap-1.5 text-slate-700">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#f59e0b]" />
-                    Reduced Drinking Activity
-                  </span>
-                  <span className="flex items-center gap-1.5 text-slate-700">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#10b981]" />
-                    Social Isolation
-                  </span>
-                  <span className="flex items-center gap-1.5 text-slate-700">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#a855f7]" />
-                    Reduced Locomotor Activity
-                  </span>
+                {/* Environmental Data Filter Buttons */}
+                <div className="flex flex-wrap items-center gap-2 shrink-0" role="group" aria-label="Environmental data filter">
+                  {(
+                    [
+                      { key: 'all', label: 'All Environmental Data' },
+                      { key: 'temp_hum', label: 'Temperature & Humidity' },
+                      { key: 'sound', label: 'Sound' },
+                      { key: 'ammonia', label: 'Ammonia' },
+                    ] as const
+                  ).map((btn) => {
+                    const active = envChartFilter === btn.key;
+                    return (
+                      <button
+                        key={btn.key}
+                        type="button"
+                        onClick={() => setEnvChartFilter(btn.key)}
+                        className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${active
+                          ? 'border-orange-200 bg-orange-50/90 text-slate-900 shadow-2xs'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                          }`}
+                      >
+                        {btn.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Environmental Data Filter Buttons */}
-              <div className="flex flex-wrap items-center gap-2 shrink-0" role="group" aria-label="Environmental data filter">
-                {(
-                  [
-                    { key: 'all', label: 'All Environmental Data' },
-                    { key: 'temp_hum', label: 'Temperature & Humidity' },
-                    { key: 'sound', label: 'Sound' },
-                    { key: 'ammonia', label: 'Ammonia' },
-                  ] as const
-                ).map((btn) => {
-                  const active = envChartFilter === btn.key;
-                  return (
-                    <button
-                      key={btn.key}
-                      type="button"
-                      onClick={() => setEnvChartFilter(btn.key)}
-                      className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${active
-                        ? 'border-orange-200 bg-orange-50/90 text-slate-900 shadow-2xs'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                        }`}
-                    >
-                      {btn.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+              {/* Dual Axis SVG Graph */}
+              <div className="relative w-full overflow-x-auto pt-2">
+                <svg
+                  viewBox={`0 0 ${chartConfig.W} ${chartConfig.H}`}
+                  className="w-full min-w-[760px] select-none font-sans"
+                  style={{ maxHeight: '380px' }}
+                  onMouseLeave={() => setHoveredIntervalId(null)}
+                >
+                  {/* Vertical Hourly Column Bands & Separator Gridlines */}
+                  {visibleChartIntervals.map((interval, idx) => {
+                    const colX = chartConfig.PAD_LEFT + idx * chartConfig.slotW;
+                    return (
+                      <g key={`vgrid-${interval.id}`}>
+                        {idx % 2 === 1 && (
+                          <rect
+                            x={colX}
+                            y={chartConfig.PAD_TOP}
+                            width={chartConfig.slotW}
+                            height={chartConfig.innerH}
+                            fill="#f8fafc"
+                          />
+                        )}
+                        <line
+                          x1={colX}
+                          y1={chartConfig.PAD_TOP}
+                          x2={colX}
+                          y2={chartConfig.PAD_TOP + chartConfig.innerH}
+                          stroke={idx === 0 ? '#cbd5e1' : '#cbd5e1'}
+                          strokeWidth={idx === 0 ? '1' : '0.9'}
+                          strokeDasharray={idx === 0 ? undefined : '3 3'}
+                        />
+                      </g>
+                    );
+                  })}
+                  {visibleChartIntervals.length > 0 && (
+                    <line
+                      x1={chartConfig.W - chartConfig.PAD_RIGHT}
+                      y1={chartConfig.PAD_TOP}
+                      x2={chartConfig.W - chartConfig.PAD_RIGHT}
+                      y2={chartConfig.PAD_TOP + chartConfig.innerH}
+                      stroke="#cbd5e1"
+                      strokeWidth="1"
+                    />
+                  )}
 
-            {/* Dual Axis SVG Graph */}
-            <div className="relative w-full overflow-x-auto pt-2">
-              <svg
-                viewBox={`0 0 ${chartConfig.W} ${chartConfig.H}`}
-                className="w-full min-w-[760px] select-none font-sans"
-                style={{ maxHeight: '380px' }}
-                onMouseLeave={() => setHoveredIntervalId(null)}
-              >
-                {/* Vertical Hourly Column Bands & Separator Gridlines */}
-                {visibleChartIntervals.map((interval, idx) => {
-                  const colX = chartConfig.PAD_LEFT + idx * chartConfig.slotW;
-                  return (
-                    <g key={`vgrid-${interval.id}`}>
-                      {idx % 2 === 1 && (
+                  {/* Horizontal Gridlines & Y-Axis Labels (0, 10, 20, ..., 100) */}
+                  {chartConfig.yTicks.map((tickVal) => {
+                    const y = chartConfig.valToY(tickVal);
+                    return (
+                      <g key={tickVal}>
+                        <line
+                          x1={chartConfig.PAD_LEFT}
+                          y1={y}
+                          x2={chartConfig.W - chartConfig.PAD_RIGHT}
+                          y2={y}
+                          stroke="#e2e8f0"
+                          strokeWidth="0.8"
+                        />
+                        {/* Left Tick: Environmental Data Level */}
+                        <text
+                          x={chartConfig.PAD_LEFT - 10}
+                          y={y + 3.5}
+                          fill="#64748b"
+                          fontSize="11"
+                          textAnchor="end"
+                          fontWeight="500"
+                        >
+                          {tickVal}
+                        </text>
+                        {/* Right Tick: Behavior Frequency */}
+                        <text
+                          x={chartConfig.W - chartConfig.PAD_RIGHT + 10}
+                          y={y + 3.5}
+                          fill="#64748b"
+                          fontSize="11"
+                          textAnchor="start"
+                          fontWeight="500"
+                        >
+                          {tickVal}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Left Axis Title (Rotated) */}
+                  <text
+                    transform={`rotate(-90)`}
+                    x={-(chartConfig.PAD_TOP + chartConfig.innerH / 2)}
+                    y={18}
+                    fill="#0f172a"
+                    fontSize="12"
+                    fontWeight="700"
+                    textAnchor="middle"
+                  >
+                    Environmental Data Level
+                  </text>
+
+                  {/* Right Axis Title (Rotated) */}
+                  <text
+                    transform={`rotate(90)`}
+                    x={chartConfig.PAD_TOP + chartConfig.innerH / 2}
+                    y={-(chartConfig.W - 18)}
+                    fill="#0f172a"
+                    fontSize="12"
+                    fontWeight="700"
+                    textAnchor="middle"
+                  >
+                    Behavior Frequency
+                  </text>
+
+                  {/* Grouped Bars for each interval */}
+                  {visibleChartIntervals.map((interval, idx) => {
+                    const cx = chartConfig.slotCenter(idx);
+                    const counts = interval.behaviorsByBird[selectedBirdId] || {
+                      reducedFeeding: 0,
+                      reducedDrinking: 0,
+                      prolongedInactivity: 0,
+                      featherPecking: 0,
+                    };
+                    const baseY = chartConfig.valToY(0);
+
+                    const countFeed = counts.reducedFeeding;
+                    const countDrink = counts.reducedDrinking;
+                    const countIso = counts.socialIsolation ?? counts.featherPecking ?? 0;
+                    const countLoco = counts.reducedLocomotor ?? counts.prolongedInactivity ?? 0;
+
+                    const b1H = Math.max(0, baseY - chartConfig.valToY(countFeed));
+                    const b2H = Math.max(0, baseY - chartConfig.valToY(countDrink));
+                    const b3H = Math.max(0, baseY - chartConfig.valToY(countIso));
+                    const b4H = Math.max(0, baseY - chartConfig.valToY(countLoco));
+
+                    const b1X = cx - chartConfig.groupW / 2;
+                    const b2X = b1X + chartConfig.barW + 1.5;
+                    const b3X = b2X + chartConfig.barW + 1.5;
+                    const b4X = b3X + chartConfig.barW + 1.5;
+
+                    const isHovered = hoveredIntervalId === interval.id;
+
+                    return (
+                      <g
+                        key={interval.id}
+                        onMouseEnter={() => setHoveredIntervalId(interval.id)}
+                        onMouseLeave={() => setHoveredIntervalId(null)}
+                        className="cursor-pointer"
+                      >
+                        {/* Subtle column highlight on hover */}
+                        {isHovered && (
+                          <rect
+                            x={cx - chartConfig.slotW / 2 + 1}
+                            y={chartConfig.PAD_TOP}
+                            width={chartConfig.slotW - 2}
+                            height={chartConfig.innerH}
+                            fill="#f1f5f9"
+                            opacity="0.6"
+                            rx="4"
+                          />
+                        )}
+
+                        {/* Full column invisible hit rect */}
                         <rect
-                          x={colX}
+                          x={cx - chartConfig.slotW / 2}
                           y={chartConfig.PAD_TOP}
                           width={chartConfig.slotW}
-                          height={chartConfig.innerH}
-                          fill="#f8fafc"
+                          height={chartConfig.innerH + 30}
+                          fill="transparent"
                         />
+
+                        {/* 4 Grouped Bars */}
+                        {b1H > 0 && (
+                          <rect x={b1X} y={baseY - b1H} width={chartConfig.barW} height={b1H} fill="#60a5fa" rx="1" />
+                        )}
+                        {b2H > 0 && (
+                          <rect x={b2X} y={baseY - b2H} width={chartConfig.barW} height={b2H} fill="#f59e0b" rx="1" />
+                        )}
+                        {b3H > 0 && (
+                          <rect x={b3X} y={baseY - b3H} width={chartConfig.barW} height={b3H} fill="#10b981" rx="1" />
+                        )}
+                        {b4H > 0 && (
+                          <rect x={b4X} y={baseY - b4H} width={chartConfig.barW} height={b4H} fill="#a855f7" rx="1" />
+                        )}
+
+                        {/* X Axis Tick Label (e.g. Nov 1, Nov 2, ...) */}
+                        <text
+                          x={cx}
+                          y={baseY + 18}
+                          fill="#334155"
+                          fontSize="11"
+                          fontWeight="600"
+                          textAnchor="middle"
+                        >
+                          {interval.dateLabel}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* 4 Environmental Continuous Smooth Lines */}
+                  {/* 1 & 2. Temperature (°C) & Humidity (%) */}
+                  {(envChartFilter === 'all' || envChartFilter === 'temp_hum') && (
+                    <>
+                      <polyline
+                        points={chartConfig.tempPoints}
+                        fill="none"
+                        stroke="#ef4444"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {visibleChartIntervals.map((i, idx) =>
+                        i.tempC !== null ? (
+                          <circle
+                            key={`t_${i.id}`}
+                            cx={chartConfig.slotCenter(idx)}
+                            cy={chartConfig.valToY(i.tempC)}
+                            r="3.5"
+                            fill="#ef4444"
+                          />
+                        ) : null
                       )}
-                      <line
-                        x1={colX}
-                        y1={chartConfig.PAD_TOP}
-                        x2={colX}
-                        y2={chartConfig.PAD_TOP + chartConfig.innerH}
-                        stroke={idx === 0 ? '#cbd5e1' : '#cbd5e1'}
-                        strokeWidth={idx === 0 ? '1' : '0.9'}
-                        strokeDasharray={idx === 0 ? undefined : '3 3'}
+
+                      <polyline
+                        points={chartConfig.humPoints}
+                        fill="none"
+                        stroke="#06b6d4"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
                       />
-                    </g>
-                  );
-                })}
-                {visibleChartIntervals.length > 0 && (
-                  <line
-                    x1={chartConfig.W - chartConfig.PAD_RIGHT}
-                    y1={chartConfig.PAD_TOP}
-                    x2={chartConfig.W - chartConfig.PAD_RIGHT}
-                    y2={chartConfig.PAD_TOP + chartConfig.innerH}
-                    stroke="#cbd5e1"
-                    strokeWidth="1"
-                  />
-                )}
+                      {visibleChartIntervals.map((i, idx) =>
+                        i.humidityPct !== null ? (
+                          <circle
+                            key={`h_${i.id}`}
+                            cx={chartConfig.slotCenter(idx)}
+                            cy={chartConfig.valToY(i.humidityPct)}
+                            r="3.5"
+                            fill="#06b6d4"
+                          />
+                        ) : null
+                      )}
+                    </>
+                  )}
 
-                {/* Horizontal Gridlines & Y-Axis Labels (0, 10, 20, ..., 100) */}
-                {chartConfig.yTicks.map((tickVal) => {
-                  const y = chartConfig.valToY(tickVal);
-                  return (
-                    <g key={tickVal}>
-                      <line
-                        x1={chartConfig.PAD_LEFT}
-                        y1={y}
-                        x2={chartConfig.W - chartConfig.PAD_RIGHT}
-                        y2={y}
-                        stroke="#e2e8f0"
-                        strokeWidth="0.8"
+                  {/* 3. Sound (dBA) - Dark Gray line */}
+                  {(envChartFilter === 'all' || envChartFilter === 'sound') && (
+                    <>
+                      <polyline
+                        points={chartConfig.soundPoints}
+                        fill="none"
+                        stroke="#334155"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
                       />
-                      {/* Left Tick: Environmental Data Level */}
-                      <text
-                        x={chartConfig.PAD_LEFT - 10}
-                        y={y + 3.5}
-                        fill="#64748b"
-                        fontSize="11"
-                        textAnchor="end"
-                        fontWeight="500"
-                      >
-                        {tickVal}
-                      </text>
-                      {/* Right Tick: Behavior Frequency */}
-                      <text
-                        x={chartConfig.W - chartConfig.PAD_RIGHT + 10}
-                        y={y + 3.5}
-                        fill="#64748b"
-                        fontSize="11"
-                        textAnchor="start"
-                        fontWeight="500"
-                      >
-                        {tickVal}
-                      </text>
-                    </g>
-                  );
-                })}
+                      {visibleChartIntervals.map((i, idx) =>
+                        i.soundDb !== null ? (
+                          <circle
+                            key={`s_${i.id}`}
+                            cx={chartConfig.slotCenter(idx)}
+                            cy={chartConfig.valToY(i.soundDb)}
+                            r="3.5"
+                            fill="#334155"
+                          />
+                        ) : null
+                      )}
+                    </>
+                  )}
 
-                {/* Left Axis Title (Rotated) */}
-                <text
-                  transform={`rotate(-90)`}
-                  x={-(chartConfig.PAD_TOP + chartConfig.innerH / 2)}
-                  y={18}
-                  fill="#0f172a"
-                  fontSize="12"
-                  fontWeight="700"
-                  textAnchor="middle"
-                >
-                  Environmental Data Level
-                </text>
+                  {/* 4. Ammonia (ppm) - Brown line */}
+                  {(envChartFilter === 'all' || envChartFilter === 'ammonia') && (
+                    <>
+                      <polyline
+                        points={chartConfig.nh3Points}
+                        fill="none"
+                        stroke="#854d0e"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {visibleChartIntervals.map((i, idx) =>
+                        i.ammoniaPpm !== null ? (
+                          <circle
+                            key={`a_${i.id}`}
+                            cx={chartConfig.slotCenter(idx)}
+                            cy={chartConfig.valToY(i.ammoniaPpm)}
+                            r="3.5"
+                            fill="#854d0e"
+                          />
+                        ) : null
+                      )}
+                    </>
+                  )}
 
-                {/* Right Axis Title (Rotated) */}
-                <text
-                  transform={`rotate(90)`}
-                  x={chartConfig.PAD_TOP + chartConfig.innerH / 2}
-                  y={-(chartConfig.W - 18)}
-                  fill="#0f172a"
-                  fontSize="12"
-                  fontWeight="700"
-                  textAnchor="middle"
-                >
-                  Behavior Frequency
-                </text>
+                  {/* Bottom X-Axis Title */}
+                  <text
+                    x={chartConfig.PAD_LEFT + chartConfig.innerW / 2}
+                    y={chartConfig.H - 10}
+                    fill="#0f172a"
+                    fontSize="13"
+                    fontWeight="700"
+                    textAnchor="middle"
+                  >
+                    Time Range
+                  </text>
+                </svg>
 
-                {/* Grouped Bars for each interval */}
-                {visibleChartIntervals.map((interval, idx) => {
-                  const cx = chartConfig.slotCenter(idx);
-                  const counts = interval.behaviorsByBird[selectedBirdId] || {
+                {/* Floating Dark Tooltip on Hover (Interactive Chart Inspector) */}
+                {hoveredIntervalId && (() => {
+                  const item = visibleChartIntervals.find((i) => i.id === hoveredIntervalId);
+                  const idx = visibleChartIntervals.findIndex((i) => i.id === hoveredIntervalId);
+                  if (!item || idx < 0) return null;
+                  const counts = item.behaviorsByBird[selectedBirdId] || {
                     reducedFeeding: 0,
                     reducedDrinking: 0,
                     prolongedInactivity: 0,
                     featherPecking: 0,
                   };
-                  const baseY = chartConfig.valToY(0);
-
-                  const countFeed = counts.reducedFeeding;
-                  const countDrink = counts.reducedDrinking;
-                  const countIso = counts.socialIsolation ?? counts.featherPecking ?? 0;
-                  const countLoco = counts.reducedLocomotor ?? counts.prolongedInactivity ?? 0;
-
-                  const b1H = Math.max(0, baseY - chartConfig.valToY(countFeed));
-                  const b2H = Math.max(0, baseY - chartConfig.valToY(countDrink));
-                  const b3H = Math.max(0, baseY - chartConfig.valToY(countIso));
-                  const b4H = Math.max(0, baseY - chartConfig.valToY(countLoco));
-
-                  const b1X = cx - chartConfig.groupW / 2;
-                  const b2X = b1X + chartConfig.barW + 1.5;
-                  const b3X = b2X + chartConfig.barW + 1.5;
-                  const b4X = b3X + chartConfig.barW + 1.5;
-
-                  const isHovered = hoveredIntervalId === interval.id;
+                  const leftPct = (chartConfig.slotCenter(idx) / chartConfig.W) * 100;
+                  const isRightSide = leftPct > 55;
 
                   return (
-                    <g
-                      key={interval.id}
-                      onMouseEnter={() => setHoveredIntervalId(interval.id)}
-                      onMouseLeave={() => setHoveredIntervalId(null)}
-                      className="cursor-pointer"
+                    <div
+                      className="chart-dark-tooltip pointer-events-none absolute z-30 min-w-[260px] rounded-xl border border-slate-700/60 bg-[#1e293b]/95 p-3.5 shadow-2xl backdrop-blur-md transition-all duration-100 ease-out"
+                      style={{
+                        left: `${leftPct}%`,
+                        top: '38%',
+                        transform: isRightSide ? 'translate(-105%, -35%)' : 'translate(12px, -35%)',
+                      }}
                     >
-                      {/* Subtle column highlight on hover */}
-                      {isHovered && (
-                        <rect
-                          x={cx - chartConfig.slotW / 2 + 1}
-                          y={chartConfig.PAD_TOP}
-                          width={chartConfig.slotW - 2}
-                          height={chartConfig.innerH}
-                          fill="#f1f5f9"
-                          opacity="0.6"
-                          rx="4"
-                        />
-                      )}
-
-                      {/* Full column invisible hit rect */}
-                      <rect
-                        x={cx - chartConfig.slotW / 2}
-                        y={chartConfig.PAD_TOP}
-                        width={chartConfig.slotW}
-                        height={chartConfig.innerH + 30}
-                        fill="transparent"
-                      />
-
-                      {/* 4 Grouped Bars */}
-                      {b1H > 0 && (
-                        <rect x={b1X} y={baseY - b1H} width={chartConfig.barW} height={b1H} fill="#60a5fa" rx="1" />
-                      )}
-                      {b2H > 0 && (
-                        <rect x={b2X} y={baseY - b2H} width={chartConfig.barW} height={b2H} fill="#f59e0b" rx="1" />
-                      )}
-                      {b3H > 0 && (
-                        <rect x={b3X} y={baseY - b3H} width={chartConfig.barW} height={b3H} fill="#10b981" rx="1" />
-                      )}
-                      {b4H > 0 && (
-                        <rect x={b4X} y={baseY - b4H} width={chartConfig.barW} height={b4H} fill="#a855f7" rx="1" />
-                      )}
-
-                      {/* X Axis Tick Label (e.g. Nov 1, Nov 2, ...) */}
-                      <text
-                        x={cx}
-                        y={baseY + 18}
-                        fill="#334155"
-                        fontSize="11"
-                        fontWeight="600"
-                        textAnchor="middle"
-                      >
-                        {interval.dateLabel}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {/* 4 Environmental Continuous Smooth Lines */}
-                {/* 1 & 2. Temperature (°C) & Humidity (%) */}
-                {(envChartFilter === 'all' || envChartFilter === 'temp_hum') && (
-                  <>
-                    <polyline
-                      points={chartConfig.tempPoints}
-                      fill="none"
-                      stroke="#ef4444"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {visibleChartIntervals.map((i, idx) =>
-                      i.tempC !== null ? (
-                        <circle
-                          key={`t_${i.id}`}
-                          cx={chartConfig.slotCenter(idx)}
-                          cy={chartConfig.valToY(i.tempC)}
-                          r="3.5"
-                          fill="#ef4444"
-                        />
-                      ) : null
-                    )}
-
-                    <polyline
-                      points={chartConfig.humPoints}
-                      fill="none"
-                      stroke="#06b6d4"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {visibleChartIntervals.map((i, idx) =>
-                      i.humidityPct !== null ? (
-                        <circle
-                          key={`h_${i.id}`}
-                          cx={chartConfig.slotCenter(idx)}
-                          cy={chartConfig.valToY(i.humidityPct)}
-                          r="3.5"
-                          fill="#06b6d4"
-                        />
-                      ) : null
-                    )}
-                  </>
-                )}
-
-                {/* 3. Sound (dBA) - Dark Gray line */}
-                {(envChartFilter === 'all' || envChartFilter === 'sound') && (
-                  <>
-                    <polyline
-                      points={chartConfig.soundPoints}
-                      fill="none"
-                      stroke="#334155"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {visibleChartIntervals.map((i, idx) =>
-                      i.soundDb !== null ? (
-                        <circle
-                          key={`s_${i.id}`}
-                          cx={chartConfig.slotCenter(idx)}
-                          cy={chartConfig.valToY(i.soundDb)}
-                          r="3.5"
-                          fill="#334155"
-                        />
-                      ) : null
-                    )}
-                  </>
-                )}
-
-                {/* 4. Ammonia (ppm) - Brown line */}
-                {(envChartFilter === 'all' || envChartFilter === 'ammonia') && (
-                  <>
-                    <polyline
-                      points={chartConfig.nh3Points}
-                      fill="none"
-                      stroke="#854d0e"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {visibleChartIntervals.map((i, idx) =>
-                      i.ammoniaPpm !== null ? (
-                        <circle
-                          key={`a_${i.id}`}
-                          cx={chartConfig.slotCenter(idx)}
-                          cy={chartConfig.valToY(i.ammoniaPpm)}
-                          r="3.5"
-                          fill="#854d0e"
-                        />
-                      ) : null
-                    )}
-                  </>
-                )}
-
-                {/* Bottom X-Axis Title */}
-                <text
-                  x={chartConfig.PAD_LEFT + chartConfig.innerW / 2}
-                  y={chartConfig.H - 10}
-                  fill="#0f172a"
-                  fontSize="13"
-                  fontWeight="700"
-                  textAnchor="middle"
-                >
-                  Time Range
-                </text>
-              </svg>
-
-              {/* Floating Dark Tooltip on Hover (Interactive Chart Inspector) */}
-              {hoveredIntervalId && (() => {
-                const item = visibleChartIntervals.find((i) => i.id === hoveredIntervalId);
-                const idx = visibleChartIntervals.findIndex((i) => i.id === hoveredIntervalId);
-                if (!item || idx < 0) return null;
-                const counts = item.behaviorsByBird[selectedBirdId] || {
-                  reducedFeeding: 0,
-                  reducedDrinking: 0,
-                  prolongedInactivity: 0,
-                  featherPecking: 0,
-                };
-                const leftPct = (chartConfig.slotCenter(idx) / chartConfig.W) * 100;
-                const isRightSide = leftPct > 55;
-
-                return (
-                  <div
-                    className="chart-dark-tooltip pointer-events-none absolute z-30 min-w-[260px] rounded-xl border border-slate-700/60 bg-[#1e293b]/95 p-3.5 shadow-2xl backdrop-blur-md transition-all duration-100 ease-out"
-                    style={{
-                      left: `${leftPct}%`,
-                      top: '38%',
-                      transform: isRightSide ? 'translate(-105%, -35%)' : 'translate(12px, -35%)',
-                    }}
-                  >
-                    <p className="text-sm font-bold text-white mb-2 pb-1 border-b border-slate-700/60">
-                      {isSingleDayView ? item.intervalLabel : (item.dateLabel || item.intervalLabel)}
-                    </p>
-                    <div className="space-y-1.5 text-xs text-slate-200">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#ef4444]" />
-                        <span className="tooltip-label">Temperature: <strong className="tooltip-val font-semibold">{item.tempC ?? '—'}</strong></span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#06b6d4]" />
-                        <span className="tooltip-label">Humidity: <strong className="tooltip-val font-semibold">{item.humidityPct ?? '—'}</strong></span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#334155] border border-slate-500" />
-                        <span className="tooltip-label">Sound: <strong className="tooltip-val font-semibold">{item.soundDb ?? '—'}</strong></span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#854d0e]" />
-                        <span className="tooltip-label">Ammonia: <strong className="tooltip-val font-semibold">{item.ammoniaPpm !== null ? `${formatMetric(item.ammoniaPpm, 5)} ppm` : '—'}</strong></span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#60a5fa]" />
-                        <span className="tooltip-label">Reduced Feeding Activity (RFA): <strong className="tooltip-val font-semibold">{counts.reducedFeeding}</strong></span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#f59e0b]" />
-                        <span className="tooltip-label">Reduced Drinking Activity (RDA): <strong className="tooltip-val font-semibold">{counts.reducedDrinking}</strong></span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#10b981]" />
-                        <span className="tooltip-label">Social Isolation: <strong className="tooltip-val font-semibold">{counts.socialIsolation ?? counts.featherPecking ?? 0}</strong></span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#a855f7]" />
-                        <span className="tooltip-label">Reduced Locomotor Activity: <strong className="tooltip-val font-semibold">{counts.reducedLocomotor ?? counts.prolongedInactivity ?? 0}</strong></span>
+                      <p className="text-sm font-bold text-white mb-2 pb-1 border-b border-slate-700/60">
+                        {isSingleDayView ? item.intervalLabel : (item.dateLabel || item.intervalLabel)}
+                      </p>
+                      <div className="space-y-1.5 text-xs text-slate-200">
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#ef4444]" />
+                          <span className="tooltip-label">Temperature: <strong className="tooltip-val font-semibold">{item.tempC ?? '—'}</strong></span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#06b6d4]" />
+                          <span className="tooltip-label">Humidity: <strong className="tooltip-val font-semibold">{item.humidityPct ?? '—'}</strong></span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#334155] border border-slate-500" />
+                          <span className="tooltip-label">Sound: <strong className="tooltip-val font-semibold">{item.soundDb ?? '—'}</strong></span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#854d0e]" />
+                          <span className="tooltip-label">Ammonia: <strong className="tooltip-val font-semibold">{item.ammoniaPpm !== null ? `${formatMetric(item.ammoniaPpm, 5)} ppm` : '—'}</strong></span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#60a5fa]" />
+                          <span className="tooltip-label">Reduced Feeding Activity (RFA): <strong className="tooltip-val font-semibold">{counts.reducedFeeding}</strong></span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#f59e0b]" />
+                          <span className="tooltip-label">Reduced Drinking Activity (RDA): <strong className="tooltip-val font-semibold">{counts.reducedDrinking}</strong></span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#10b981]" />
+                          <span className="tooltip-label">Social Isolation: <strong className="tooltip-val font-semibold">{counts.socialIsolation ?? counts.featherPecking ?? 0}</strong></span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#a855f7]" />
+                          <span className="tooltip-label">Reduced Locomotor Activity: <strong className="tooltip-val font-semibold">{counts.reducedLocomotor ?? counts.prolongedInactivity ?? 0}</strong></span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Interactive Timeline Slider to Slide Across Dates Without Mixing */}
-            {consolidatedChartIntervals.length > CHART_WINDOW_SIZE && (
-              <div className="mt-2 flex flex-col gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2 text-xs text-slate-600">
-                  <span className="inline-flex items-center rounded-md bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-700">
-                    {visibleChartIntervals[0]?.dateLabel} – {visibleChartIntervals[visibleChartIntervals.length - 1]?.dateLabel}
-                  </span>
-                  <span>
-                    Showing <strong className="text-slate-800">{safeChartSlideIndex + 1}–{Math.min(consolidatedChartIntervals.length, safeChartSlideIndex + CHART_WINDOW_SIZE)}</strong> of{' '}
-                    <strong className="text-slate-800">{consolidatedChartIntervals.length}</strong> recorded dates
-                  </span>
-                </div>
-
-                <div className="flex flex-1 items-center gap-3 sm:max-w-md">
-                  <button
-                    type="button"
-                    onClick={() => setChartSlideIndex((prev) => Math.max(0, prev - 1))}
-                    disabled={safeChartSlideIndex <= 0}
-                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    ‹ Prev
-                  </button>
-
-                  <input
-                    type="range"
-                    min={0}
-                    max={maxChartSlideIndex}
-                    step={1}
-                    value={safeChartSlideIndex}
-                    onChange={(e) => setChartSlideIndex(Number(e.target.value))}
-                    aria-label="Slide through recorded chart dates"
-                    className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-orange-500"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => setChartSlideIndex((prev) => Math.min(maxChartSlideIndex, prev + 1))}
-                    disabled={safeChartSlideIndex >= maxChartSlideIndex}
-                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Next ›
-                  </button>
-                </div>
+                  );
+                })()}
               </div>
-            )}
+
+              {/* Interactive Timeline Slider to Slide Across Dates Without Mixing */}
+              {consolidatedChartIntervals.length > CHART_WINDOW_SIZE && (
+                <div className="mt-2 flex flex-col gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <span className="inline-flex items-center rounded-md bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-700">
+                      {visibleChartIntervals[0]?.dateLabel} – {visibleChartIntervals[visibleChartIntervals.length - 1]?.dateLabel}
+                    </span>
+                    <span>
+                      Showing <strong className="text-slate-800">{safeChartSlideIndex + 1}–{Math.min(consolidatedChartIntervals.length, safeChartSlideIndex + CHART_WINDOW_SIZE)}</strong> of{' '}
+                      <strong className="text-slate-800">{consolidatedChartIntervals.length}</strong> recorded dates
+                    </span>
+                  </div>
+
+                  <div className="flex flex-1 items-center gap-3 sm:max-w-md">
+                    <button
+                      type="button"
+                      onClick={() => setChartSlideIndex((prev) => Math.max(0, prev - 1))}
+                      disabled={safeChartSlideIndex <= 0}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      ‹ Prev
+                    </button>
+
+                    <input
+                      type="range"
+                      min={0}
+                      max={maxChartSlideIndex}
+                      step={1}
+                      value={safeChartSlideIndex}
+                      onChange={(e) => setChartSlideIndex(Number(e.target.value))}
+                      aria-label="Slide through recorded chart dates"
+                      className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-orange-500"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setChartSlideIndex((prev) => Math.min(maxChartSlideIndex, prev + 1))}
+                      disabled={safeChartSlideIndex >= maxChartSlideIndex}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next ›
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
         );
       })()}
 
