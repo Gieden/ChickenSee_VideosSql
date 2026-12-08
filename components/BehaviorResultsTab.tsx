@@ -1819,9 +1819,6 @@ export default function BehaviorResultsTab({
       <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">Behavior Results</h2>
-          <span className="text-xs font-medium text-slate-400">
-            Viewing {selectedBird.name}
-          </span>
         </div>
         <div
           role="tablist"
