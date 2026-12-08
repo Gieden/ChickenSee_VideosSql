@@ -54,13 +54,12 @@ import AdminSettingsTab from '@/components/AdminSettingsTab';
 import ResearchDatasetsTab from '@/components/ResearchDatasetsTab';
 import TestingAuditTab from '@/components/TestingAuditTab';
 import VideoLogsTab from '@/components/VideoLogsTab';
-import StressAnalysisTab from '@/components/StressAnalysisTab';
 import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
 import { useInactivityLogout } from '@/hooks/useInactivityLogout';
 
-type DashboardTab = 'dashboard' | 'sensors' | 'results' | 'stress' | 'datasets' | 'queue' | 'testing' | 'staff' | 'settings';
+type DashboardTab = 'dashboard' | 'sensors' | 'results' | 'datasets' | 'queue' | 'testing' | 'staff' | 'settings';
 
-const DASHBOARD_TABS: readonly DashboardTab[] = ['dashboard', 'sensors', 'results', 'stress', 'datasets', 'queue', 'testing', 'staff', 'settings'];
+const DASHBOARD_TABS: readonly DashboardTab[] = ['dashboard', 'sensors', 'results', 'datasets', 'queue', 'testing', 'staff', 'settings'];
 
 interface QueueItem {
   item_id: string;
@@ -1182,7 +1181,6 @@ export default function DashboardPage() {
     dashboard: true,
     sensors: false,
     results: false,
-    stress: false,
     datasets: false,
     queue: false,
     testing: false,
@@ -3073,10 +3071,6 @@ export default function DashboardPage() {
               <BarChart2 className="h-4 w-4" />
               <span>Behavior Results</span>
             </button>
-            <button onClick={() => handleTabChange('stress')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'stress' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
-              <AlertTriangle className="h-4 w-4" />
-              <span>Stress Analysis</span>
-            </button>
             <button onClick={() => handleTabChange('queue')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'queue' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
               <Video className="h-4 w-4" />
               <span>Video Logs</span>
@@ -3120,7 +3114,6 @@ export default function DashboardPage() {
               handleTabChange('results');
             }}
             onOpenSensors={() => handleTabChange('sensors')}
-            onOpenStressAnalysis={() => handleTabChange('stress')}
           />
         </div>
 
@@ -3131,24 +3124,6 @@ export default function DashboardPage() {
               key={dataVersion}
               isActive={activeTab === 'results'}
               focusRequest={behaviorFocusRequest}
-            />
-          </div>
-        )}
-
-        {/* STRESS ANALYSIS TAB (kept mounted once visited to preserve filters) */}
-        {visitedTabs.stress && (
-          <div className={activeTab === 'stress' ? 'block' : 'hidden'}>
-            <StressAnalysisTab
-              key={dataVersion}
-              isActive={activeTab === 'stress'}
-              onInspectBird={(birdId, date) => {
-                setBehaviorFocusRequest({
-                  birdId,
-                  date: date || undefined,
-                  nonce: Date.now(),
-                });
-                handleTabChange('results');
-              }}
             />
           </div>
         )}

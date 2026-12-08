@@ -2187,18 +2187,27 @@ export default function BehaviorResultsTab({
         const avgHumPct = avgField(filteredIntervals.map((iv) => iv.humidityPct), 1);
         const avgNh3Ppm = avgField(filteredIntervals.map((iv) => iv.ammoniaPpm), 5);
         const avgSoundDb = avgField(filteredIntervals.map((iv) => iv.soundDb), 1);
+        const hourlyEnvSeries = filteredIntervals.map((iv) => ({
+          label: iv.intervalLabel || iv.date,
+          tempC: iv.tempC ?? null,
+          humidityPct: iv.humidityPct ?? null,
+          ammoniaPpm: iv.ammoniaPpm ?? null,
+          soundDb: iv.soundDb ?? null,
+        }));
 
         return (
           <div className="space-y-6">
             <PotentialStressReasonCard
               selectedBirdId={selectedBird.id}
               selectedBirdName={selectedBird.name}
+              selectedBirdColorHex={selectedBird.tagColorHex}
               activeDates={detailedDates}
               activeRangeDescription={rangeDesc}
               tempC={avgTempC}
               humidityPct={avgHumPct}
               ammoniaPpm={avgNh3Ppm}
               soundDb={avgSoundDb}
+              hourlyEnvSeries={hourlyEnvSeries}
               parentLoading={isLoading}
               refreshVersion={refreshKey}
             />

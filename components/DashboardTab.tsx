@@ -50,7 +50,6 @@ interface DashboardTabProps {
   isActive?: boolean;
   onInspectBird?: (birdId: string, date?: string | null) => void;
   onOpenSensors?: () => void;
-  onOpenStressAnalysis?: () => void;
 }
 
 function formatClockPht(iso?: string | null): string | null {
@@ -70,7 +69,6 @@ export default function DashboardTab({
   isActive = true,
   onInspectBird,
   onOpenSensors,
-  onOpenStressAnalysis,
 }: DashboardTabProps) {
   const [availableDates, setAvailableDates] = useState<string[]>([]);
   const [sensorByDate, setSensorByDate] = useState<Record<string, DayEnvReading>>({});
@@ -472,15 +470,6 @@ export default function DashboardTab({
                   </>
                 )}
               </div>
-              {onOpenStressAnalysis && flaggedBirds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onOpenStressAnalysis}
-                  className="text-[11px] font-semibold text-amber-800 hover:underline"
-                >
-                  Open Stress Analysis →
-                </button>
-              )}
             </div>
 
             {/* Flagged Birds Table */}
