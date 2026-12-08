@@ -182,3 +182,22 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #aeb8c6;
 }
+
+/* Lock background page scrolling whenever any modal dialog is open */
+html:has([aria-modal="true"]),
+body:has([aria-modal="true"]),
+html:has(.fixed.inset-0.z-50),
+body:has(.fixed.inset-0.z-50) {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+/* Prevent scroll chaining from any modal or scrollable modal container to the page behind it */
+[aria-modal="true"],
+[aria-modal="true"] .overflow-y-auto,
+[aria-modal="true"] .overflow-auto,
+.fixed.inset-0.z-50,
+.fixed.inset-0.z-50 .overflow-y-auto,
+.fixed.inset-0.z-50 .overflow-auto {
+  overscroll-behavior: contain;
+}
