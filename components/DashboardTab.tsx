@@ -6,6 +6,7 @@ import type { DailyBehaviorLogRow, HourlyBirdMetrics } from '@/app/api/behavior-
 import { fetchHourlyBehaviorData, clearHourlyBehaviorClientCache } from '@/lib/hourly-behavior-client';
 import { buildPotentialStressAnalysis } from '@/lib/behavioral-thresholds';
 import { formatRange, formatShortDay } from '@/lib/date-range';
+import { getSupabaseSensorClient } from '@/lib/supabase-sensor';
 
 interface BirdDef {
   id: string;
@@ -75,7 +76,6 @@ export default function DashboardTab({
   const [sensorByDate, setSensorByDate] = useState<Record<string, DayEnvReading>>({});
   const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
   const [latestSensor, setLatestSensor] = useState<LiveSensorPacket | null>(null);
-  const [sensorSource, setSensorSource] = useState<'live' | 'recorded' | 'none'>('none');
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -127,17 +127,9 @@ export default function DashboardTab({
       ).sort();
 
       const envAccum: Record<string, { t: number[]; h: number[]; a: number[]; s: number[] }> = {};
-      let latestRecordedIv: {
-        date?: string;
-        tempC?: number | null;
-        humidityPct?: number | null;
-        ammoniaPpm?: number | null;
-        soundDb?: number | null;
-      } | null = null;
 
       for (const iv of intervals) {
         if (!iv?.date) continue;
-        latestRecordedIv = iv;
         const acc = (envAccum[iv.date] ||= { t: [], h: [], a: [], s: [] });
         if (iv.tempC != null && Number.isFinite(iv.tempC)) acc.t.push(iv.tempC);
         if (iv.humidityPct != null && Number.isFinite(iv.humidityPct)) acc.h.push(iv.humidityPct);
@@ -161,22 +153,8 @@ export default function DashboardTab({
         };
       }
 
-      if (livePacket) {
-        setLatestSensor(livePacket);
-        setSensorSource('live');
-      } else if (latestRecordedIv) {
-        setLatestSensor({
-          recorded_at: latestRecordedIv.date ? `${latestRecordedIv.date}T16:00:00+08:00` : null,
-          temperature: latestRecordedIv.tempC ?? null,
-          humidity: latestRecordedIv.humidityPct ?? null,
-          ammonia_ppm: latestRecordedIv.ammoniaPpm ?? null,
-          sound_db: latestRecordedIv.soundDb ?? null,
-        });
-        setSensorSource('recorded');
-      } else {
-        setLatestSensor(null);
-        setSensorSource('none');
-      }
+      // Strictly use live sensor packets ONLY (never fall back to recorded historical intervals)
+      setLatestSensor(livePacket);
 
       setAvailableDates(dates);
       setSensorByDate(envMap);
@@ -202,9 +180,26 @@ export default function DashboardTab({
     void loadDashboard(false);
   }, [loadDashboard]);
 
-  // Gently refresh live sensor reading every 30s while Dashboard is active
+  // Subscribe to live Supabase Realtime sensor stream + 15s fallback poll while Dashboard is active
   useEffect(() => {
     if (!isActive) return;
+
+    const supabase = getSupabaseSensorClient();
+    const channelTopic = `dashboard_sensor_logs_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const channel = supabase
+      .channel(channelTopic)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'sensor_logs' },
+        (payload) => {
+          const row = payload.new as LiveSensorPacket;
+          if (row && (row.recorded_at || row.temperature != null)) {
+            setLatestSensor(row);
+          }
+        },
+      )
+      .subscribe();
+
     const timer = window.setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       try {
@@ -213,13 +208,16 @@ export default function DashboardTab({
         const json = await res.json();
         if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
           setLatestSensor(json.data[0] as LiveSensorPacket);
-          setSensorSource('live');
         }
       } catch {
         // ignore transient poll error
       }
-    }, 30000);
-    return () => window.clearInterval(timer);
+    }, 15000);
+
+    return () => {
+      window.clearInterval(timer);
+      void supabase.removeChannel(channel);
+    };
   }, [isActive]);
 
   // Evaluate flock using the exact same Table 4.3 P5/P95 + 2-consecutive AM/PM persistence + correlation rules
@@ -299,18 +297,18 @@ export default function DashboardTab({
     };
   }, [dayRows, sensorByDate]);
 
-  // Sensor connectivity status (Connected if live reading received within 5 minutes and channel has a finite value)
+  // Sensor connectivity status (Connected if live packet received within 5 minutes and channel has a finite value)
   const isLiveRecent = useMemo(() => {
-    if (sensorSource !== 'live' || !latestSensor?.recorded_at) return false;
+    if (!latestSensor?.recorded_at) return false;
     const ts = Date.parse(latestSensor.recorded_at);
     return Number.isFinite(ts) && Date.now() - ts <= 5 * 60 * 1000;
-  }, [sensorSource, latestSensor]);
+  }, [latestSensor]);
 
   const sensorChannels = useMemo(() => {
     const check = (val: number | null | undefined) => {
       const hasVal = val !== null && val !== undefined && Number.isFinite(Number(val));
       if (hasVal && isLiveRecent) return { label: 'Connected', tone: 'live' as const };
-      if (hasVal) return { label: 'Last recorded', tone: 'recorded' as const };
+      if (hasVal) return { label: 'Standby', tone: 'recorded' as const };
       return { label: 'Offline', tone: 'offline' as const };
     };
     return [
@@ -554,7 +552,7 @@ export default function DashboardTab({
             <div>
               <h2 className="text-lg font-bold tracking-tight text-slate-900">Pen conditions</h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Latest recorded readings
+                Live sensor readings
                 {latestTimeLabel ? ` · ${latestTimeLabel}` : ''}
               </p>
             </div>
@@ -618,7 +616,7 @@ export default function DashboardTab({
 
       {/* ── FOOTNOTE ───────────────────────────────────────────────────────── */}
       <p className="text-xs text-slate-400">
-        Behavior totals reflect the period above. Sensor readings show the latest recorded values.
+        Behavior totals reflect the period above. Sensor readings show live telemetry from the pen sensors.
       </p>
     </div>
   );
