@@ -254,22 +254,20 @@ export default function AllBirdsOverviewCard({
             <button
               type="button"
               onClick={() => setUnitMode('percent')}
-              className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition ${
-                unitMode === 'percent'
+              className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition ${unitMode === 'percent'
                   ? 'bg-white text-orange-600 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               Percent
             </button>
             <button
               type="button"
               onClick={() => setUnitMode('duration')}
-              className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition ${
-                unitMode === 'duration'
+              className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition ${unitMode === 'duration'
                   ? 'bg-white text-orange-600 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               Duration
             </button>
