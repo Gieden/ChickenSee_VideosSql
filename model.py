@@ -239,7 +239,8 @@ class ChickenDetector:
                     continue
 
                 if name == "Chicken":
-                    chicken_dets.append(entry)
+                    if float(conf_val) >= 0.40:
+                        chicken_dets.append(entry)
                 elif name == "Rooster":
                     rooster_dets.append(entry)
                 elif name.startswith("Saddle_Color_"):
