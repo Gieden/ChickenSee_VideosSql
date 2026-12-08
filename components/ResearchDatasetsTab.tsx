@@ -811,7 +811,7 @@ export default function ResearchDatasetsTab({ isActive = true }: { isActive?: bo
                 type="button"
                 onClick={exportDayLogsZip}
                 disabled={exportingDay || !selectedExportDate}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-orange-600 bg-orange-600 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-orange-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {exportingDay ? (
                   <>
