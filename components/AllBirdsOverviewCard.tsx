@@ -35,6 +35,20 @@ interface AllBirdsOverviewCardProps {
   onSelectBirdDetails: (birdId: string, flaggedDate?: string | null) => void;
 }
 
+function formatDurationCompact(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    if (mins === 0) return `${hrs}h`;
+    return `${hrs}h ${mins}m`;
+  }
+  if (mins === 0) return `${secs}s`;
+  if (secs === 0) return `${mins}m`;
+  return `${mins}m ${secs}s`;
+}
+
 interface ComputedBirdRow {
   id: string;
   label: string;
@@ -43,6 +57,10 @@ interface ComputedBirdRow {
   drinkingPct: number | null;
   isolationPct: number | null;
   reducedMovementPct: number | null;
+  feedingS: number | null;
+  drinkingS: number | null;
+  isolationS: number | null;
+  reducedMovementS: number | null;
   events: number;
   hasSufficientData: boolean;
   needsCheck: boolean;
@@ -61,6 +79,7 @@ export default function AllBirdsOverviewCard({
   const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [unitMode, setUnitMode] = useState<'percent' | 'duration'>('percent');
   const lastRefreshRef = useRef<number>(refreshVersion);
 
   useEffect(() => {
@@ -117,6 +136,10 @@ export default function AllBirdsOverviewCard({
           drinkingPct: null,
           isolationPct: null,
           reducedMovementPct: null,
+          feedingS: null,
+          drinkingS: null,
+          isolationS: null,
+          reducedMovementS: null,
           events,
           hasSufficientData: false,
           needsCheck: false,
@@ -128,12 +151,18 @@ export default function AllBirdsOverviewCard({
 
       const avgRaw = (fn: (m: HourlyBirdMetrics) => number) =>
         metricsList.reduce((s, item) => s + fn(item.m), 0) / metricsList.length;
+      const sumRaw = (fn: (m: HourlyBirdMetrics) => number) =>
+        metricsList.reduce((s, item) => s + fn(item.m), 0);
       const round1 = (v: number) => Math.round(v * 10) / 10;
 
       const feedingPct = round1(avgRaw((m) => m.feedingPct));
       const drinkingPct = round1(avgRaw((m) => m.drinkingPct));
       const isolationPct = round1(avgRaw((m) => m.isolationPct));
       const reducedMovementPct = round1(avgRaw((m) => m.reducedMovementPct));
+      const feedingS = sumRaw((m) => m.feedingS);
+      const drinkingS = sumRaw((m) => m.drinkingS);
+      const isolationS = sumRaw((m) => m.isolationS);
+      const reducedMovementS = sumRaw((m) => m.reducedMovementS);
 
       // Flagging basis: Table 4.3 P5/P95 + 2-consecutive AM/PM persistence AND environmental-behavior
       // correlational analysis (Image 1) on sufficient days.
@@ -174,6 +203,10 @@ export default function AllBirdsOverviewCard({
         drinkingPct,
         isolationPct,
         reducedMovementPct,
+        feedingS,
+        drinkingS,
+        isolationS,
+        reducedMovementS,
         events,
         hasSufficientData,
         needsCheck,
@@ -194,19 +227,48 @@ export default function AllBirdsOverviewCard({
 
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-lg font-bold text-slate-900 tracking-tight">All Birds</h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            Percent of the time each bird was clearly seen. Select a row to see the details.
+            {unitMode === 'percent'
+              ? 'Percent of the time each bird was clearly seen. Select a row to see the details.'
+              : 'Total recorded duration for each behavior. Select a row to see the details.'}
           </p>
         </div>
-        {!parentLoading && dateRangeBadge && (
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
-            <Calendar className="h-3.5 w-3.5 text-orange-500 shrink-0" />
-            <span>{dateRangeBadge}</span>
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!parentLoading && dateRangeBadge && (
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
+              <Calendar className="h-3.5 w-3.5 text-orange-500 shrink-0" />
+              <span>{dateRangeBadge}</span>
+            </span>
+          )}
+          {/* Percent / Duration Segmented Toggle */}
+          <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200/70">
+            <button
+              type="button"
+              onClick={() => setUnitMode('percent')}
+              className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition ${
+                unitMode === 'percent'
+                  ? 'bg-white text-orange-600 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Percent
+            </button>
+            <button
+              type="button"
+              onClick={() => setUnitMode('duration')}
+              className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition ${
+                unitMode === 'duration'
+                  ? 'bg-white text-orange-600 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Duration
+            </button>
+          </div>
+        </div>
       </div>
 
       {parentLoading || loading ? (
@@ -251,16 +313,40 @@ export default function AllBirdsOverviewCard({
                     </span>
                   </td>
                   <td className="py-3.5 px-3 text-right font-medium text-slate-700 tabular-nums whitespace-nowrap">
-                    {row.feedingPct !== null ? `${row.feedingPct.toFixed(1)} %` : '—'}
+                    {unitMode === 'percent'
+                      ? row.feedingPct !== null
+                        ? `${row.feedingPct.toFixed(1)} %`
+                        : '—'
+                      : row.feedingS !== null
+                        ? formatDurationCompact(row.feedingS)
+                        : '—'}
                   </td>
                   <td className="py-3.5 px-3 text-right font-medium text-slate-700 tabular-nums whitespace-nowrap">
-                    {row.drinkingPct !== null ? `${row.drinkingPct.toFixed(1)} %` : '—'}
+                    {unitMode === 'percent'
+                      ? row.drinkingPct !== null
+                        ? `${row.drinkingPct.toFixed(1)} %`
+                        : '—'
+                      : row.drinkingS !== null
+                        ? formatDurationCompact(row.drinkingS)
+                        : '—'}
                   </td>
                   <td className="py-3.5 px-3 text-right font-medium text-slate-700 tabular-nums whitespace-nowrap">
-                    {row.isolationPct !== null ? `${row.isolationPct.toFixed(1)} %` : '—'}
+                    {unitMode === 'percent'
+                      ? row.isolationPct !== null
+                        ? `${row.isolationPct.toFixed(1)} %`
+                        : '—'
+                      : row.isolationS !== null
+                        ? formatDurationCompact(row.isolationS)
+                        : '—'}
                   </td>
                   <td className="py-3.5 px-3 text-right font-medium text-slate-700 tabular-nums whitespace-nowrap">
-                    {row.reducedMovementPct !== null ? `${row.reducedMovementPct.toFixed(1)} %` : '—'}
+                    {unitMode === 'percent'
+                      ? row.reducedMovementPct !== null
+                        ? `${row.reducedMovementPct.toFixed(1)} %`
+                        : '—'
+                      : row.reducedMovementS !== null
+                        ? formatDurationCompact(row.reducedMovementS)
+                        : '—'}
                   </td>
                   <td className="py-3.5 px-3 text-right font-medium text-slate-700 tabular-nums whitespace-nowrap">
                     {row.events.toLocaleString()}
