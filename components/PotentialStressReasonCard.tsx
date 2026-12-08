@@ -196,21 +196,31 @@ export default function PotentialStressReasonCard({
             {analysis.reasons.map((item, idx) => (
               <div
                 key={`${item.envParam}-${item.behaviorLabel}-${idx}`}
-                className="rounded-xl border border-amber-200/80 bg-white p-3.5 shadow-2xs space-y-1.5"
+                title={`Statistical correlation: r = ${formatCorrelationR(item.r)}, p = ${item.p.toFixed(3)}`}
+                className="rounded-xl border border-amber-200/80 bg-white p-4 shadow-2xs space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-900">
                     {renderEnvIcon(item.envParam)}
                     <span>{item.envLabel}</span>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800">
                       {item.measuredText}
                     </span>
                   </span>
-                  <span className="rounded-full bg-amber-100/80 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
-                    r = {formatCorrelationR(item.r)} (p = {item.p.toFixed(3)})
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      item.conditionTone === 'warning'
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                    }`}
+                  >
+                    {item.conditionBadge}
                   </span>
                 </div>
-                <p className="text-xs leading-relaxed text-slate-600">{item.explanation}</p>
+                <p className="text-xs leading-relaxed text-slate-700">{item.explanation}</p>
+                <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-600">
+                  <span className="font-bold text-slate-700">Tip:</span> {item.actionTip}
+                </p>
               </div>
             ))}
           </div>

@@ -215,10 +215,87 @@ export interface PotentialStressReason {
   envParam: CorrelationEnvParam;
   envLabel: string;
   measuredText: string;
+  conditionBadge: string;
+  conditionTone: 'warning' | 'normal';
+  actionTip: string;
   behaviorLabel: string;
   r: number;
   p: number;
   explanation: string;
+}
+
+function describeEnvCondition(
+  param: CorrelationEnvParam,
+  val: number,
+): { badge: string; tone: 'warning' | 'normal'; tip: string } {
+  switch (param) {
+    case 'temperature':
+      if (val > 26) {
+        return {
+          badge: 'Warm · Above 18–26 °C',
+          tone: 'warning',
+          tip: 'Improve coop ventilation and keep cool drinking water accessible.',
+        };
+      }
+      if (val < 18) {
+        return {
+          badge: 'Cool · Below 18–26 °C',
+          tone: 'warning',
+          tip: 'Check for cold drafts and ensure adequate shelter warmth.',
+        };
+      }
+      return {
+        badge: 'Normal · 18–26 °C',
+        tone: 'normal',
+        tip: 'Temperature is within range; monitor bird closely for other discomfort.',
+      };
+    case 'humidity':
+      if (val > 70) {
+        return {
+          badge: 'Humid · Above 50–70 %',
+          tone: 'warning',
+          tip: 'Increase airflow and check bedding dryness to ease heat discomfort.',
+        };
+      }
+      if (val < 50) {
+        return {
+          badge: 'Dry · Below 50–70 %',
+          tone: 'warning',
+          tip: 'Monitor dust levels and ensure steady water availability.',
+        };
+      }
+      return {
+        badge: 'Normal · 50–70 %',
+        tone: 'normal',
+        tip: 'Keep steady airflow to prevent warm, damp air buildup.',
+      };
+    case 'ammonia':
+      if (val > 10) {
+        return {
+          badge: 'Elevated · Above 10 ppm',
+          tone: 'warning',
+          tip: 'Refresh litter and increase coop exhaust ventilation.',
+        };
+      }
+      return {
+        badge: 'Normal · Under 10 ppm',
+        tone: 'normal',
+        tip: 'Air quality is low in ammonia; keep litter dry and clean.',
+      };
+    case 'sound':
+      if (val > 80) {
+        return {
+          badge: 'Loud · Above 80 dB',
+          tone: 'warning',
+          tip: 'Check for sudden noises or disturbances around the pen.',
+        };
+      }
+      return {
+        badge: 'Normal · Under 80 dB',
+        tone: 'normal',
+        tip: 'Noise level is moderate; check for intermittent disturbances.',
+      };
+  }
 }
 
 export interface PotentialStressAnalysis {
@@ -276,26 +353,34 @@ export function buildPotentialStressAnalysis(params: {
   if (drinkingFlagged) {
     if (tempC !== null) {
       const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.drinking;
+      const cond = describeEnvCondition('temperature', tempC);
       reasons.push({
         envParam: 'temperature',
         envLabel: 'Temperature',
         measuredText: `${tempC.toFixed(1)} °C`,
+        conditionBadge: cond.badge,
+        conditionTone: cond.tone,
+        actionTip: cond.tip,
         behaviorLabel: 'Drinking Activity',
         r: c.r,
         p: c.p,
-        explanation: `${birdName} might be experiencing reduced drinking associated with pen temperature (${tempC.toFixed(1)} °C, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+        explanation: `${birdName} drank less than usual, which can be linked to pen temperature.`,
       });
     }
     if (humidityPct !== null) {
       const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.humidity.drinking;
+      const cond = describeEnvCondition('humidity', humidityPct);
       reasons.push({
         envParam: 'humidity',
         envLabel: 'Humidity',
         measuredText: `${humidityPct.toFixed(1)} %`,
+        conditionBadge: cond.badge,
+        conditionTone: cond.tone,
+        actionTip: cond.tip,
         behaviorLabel: 'Drinking Activity',
         r: c.r,
         p: c.p,
-        explanation: `Drinking changes might be linked to relative humidity (${humidityPct.toFixed(1)} %, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+        explanation: `Changes in pen humidity can affect how frequently birds visit the drinker.`,
       });
     }
   }
@@ -303,26 +388,34 @@ export function buildPotentialStressAnalysis(params: {
   if (isolationFlagged) {
     if (soundDb !== null) {
       const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.sound.spatial_separation;
+      const cond = describeEnvCondition('sound', soundDb);
       reasons.push({
         envParam: 'sound',
         envLabel: 'Sound',
         measuredText: `${soundDb.toFixed(1)} dB`,
+        conditionBadge: cond.badge,
+        conditionTone: cond.tone,
+        actionTip: cond.tip,
         behaviorLabel: 'Spatial Separation',
         r: c.r,
         p: c.p,
-        explanation: `${birdName} might be showing increased spatial separation (isolation) associated with pen sound levels (${soundDb.toFixed(1)} dB, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+        explanation: `${birdName} stayed apart from the flock more than usual, which can follow pen noise or disturbance.`,
       });
     }
     if (tempC !== null) {
       const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.spatial_separation;
+      const cond = describeEnvCondition('temperature', tempC);
       reasons.push({
         envParam: 'temperature',
         envLabel: 'Temperature',
         measuredText: `${tempC.toFixed(1)} °C`,
+        conditionBadge: cond.badge,
+        conditionTone: cond.tone,
+        actionTip: cond.tip,
         behaviorLabel: 'Spatial Separation',
         r: c.r,
         p: c.p,
-        explanation: `Spatial separation might be related to thermal conditions (${tempC.toFixed(1)} °C, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+        explanation: `Warm pen conditions can cause birds to spread out and stay away from the group to cool down.`,
       });
     }
   }
@@ -330,26 +423,34 @@ export function buildPotentialStressAnalysis(params: {
   if (inactivityFlagged) {
     if (tempC !== null) {
       const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.locomotor;
+      const cond = describeEnvCondition('temperature', tempC);
       reasons.push({
         envParam: 'temperature',
         envLabel: 'Temperature',
         measuredText: `${tempC.toFixed(1)} °C`,
+        conditionBadge: cond.badge,
+        conditionTone: cond.tone,
+        actionTip: cond.tip,
         behaviorLabel: 'Locomotor Activity',
         r: c.r,
         p: c.p,
-        explanation: `${birdName} might be exhibiting reduced movement associated with pen temperature (${tempC.toFixed(1)} °C, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+        explanation: `${tempC > 26 ? 'Warm pen temperature' : 'Pen temperature'} may be causing ${birdName} to rest more and move less.`,
       });
     }
     if (humidityPct !== null) {
       const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.humidity.locomotor;
+      const cond = describeEnvCondition('humidity', humidityPct);
       reasons.push({
         envParam: 'humidity',
         envLabel: 'Humidity',
         measuredText: `${humidityPct.toFixed(1)} %`,
+        conditionBadge: cond.badge,
+        conditionTone: cond.tone,
+        actionTip: cond.tip,
         behaviorLabel: 'Locomotor Activity',
         r: c.r,
         p: c.p,
-        explanation: `Reduced movement might be influenced by pen humidity (${humidityPct.toFixed(1)} %, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+        explanation: `Pen humidity combined with warmth can add to discomfort and lower bird activity.`,
       });
     }
   }
@@ -357,26 +458,34 @@ export function buildPotentialStressAnalysis(params: {
   if (feedingFlagged) {
     if (ammoniaPpm !== null) {
       const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.ammonia.feeding;
+      const cond = describeEnvCondition('ammonia', ammoniaPpm);
       reasons.push({
         envParam: 'ammonia',
         envLabel: 'Ammonia',
         measuredText: `${ammoniaPpm.toFixed(5)} ppm`,
+        conditionBadge: cond.badge,
+        conditionTone: cond.tone,
+        actionTip: cond.tip,
         behaviorLabel: 'Feeding Activity',
         r: c.r,
         p: c.p,
-        explanation: `${birdName} might be showing low feeding activity associated with ammonia levels (${ammoniaPpm.toFixed(5)} ppm, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+        explanation: `${birdName} fed less than usual, which can be linked to pen air quality and ammonia levels.`,
       });
     }
     if (tempC !== null) {
       const c = ENVIRONMENTAL_BEHAVIOR_CORRELATIONS.temperature.feeding;
+      const cond = describeEnvCondition('temperature', tempC);
       reasons.push({
         envParam: 'temperature',
         envLabel: 'Temperature',
         measuredText: `${tempC.toFixed(1)} °C`,
+        conditionBadge: cond.badge,
+        conditionTone: cond.tone,
+        actionTip: cond.tip,
         behaviorLabel: 'Feeding Activity',
         r: c.r,
         p: c.p,
-        explanation: `Reduced feeding might be associated with pen temperature (${tempC.toFixed(1)} °C, r = ${formatCorrelationR(c.r)}, p = ${c.p.toFixed(3)}).`,
+        explanation: `${tempC > 26 ? 'Warm pen temperatures' : 'Pen temperature'} often reduce appetite and time spent at the feeder.`,
       });
     }
   }

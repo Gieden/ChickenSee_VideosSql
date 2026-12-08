@@ -558,22 +558,32 @@ export default function StressAnalysisTab({ isActive = true, onInspectBird }: St
                     {item.reasons.map((reason, idx) => (
                       <div
                         key={`${item.key}-r-${idx}`}
-                        className="rounded-xl border border-amber-200/80 bg-white/95 p-3.5 shadow-2xs"
+                        title={`Statistical correlation: r = ${formatCorrelationR(reason.r)}, p = ${reason.p.toFixed(3)}`}
+                        className="rounded-xl border border-amber-200/80 bg-white/95 p-4 shadow-2xs space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex items-center gap-2">
                             {envIcon(reason.envParam)}
                             <span className="text-xs font-bold text-slate-900">{reason.envLabel}</span>
-                            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800">
                               {reason.measuredText}
                             </span>
                           </div>
-                          <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
-                            r = {formatCorrelationR(reason.r)} (p = {reason.p.toFixed(3)})
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              reason.conditionTone === 'warning'
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                            }`}
+                          >
+                            {reason.conditionBadge}
                           </span>
                         </div>
-                        <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                        <p className="text-xs leading-relaxed text-slate-700">
                           {reason.explanation}
+                        </p>
+                        <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-600">
+                          <span className="font-bold text-slate-700">Tip:</span> {reason.actionTip}
                         </p>
                       </div>
                     ))}
