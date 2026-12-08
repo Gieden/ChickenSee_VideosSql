@@ -2024,7 +2024,14 @@ export default function BehaviorResultsTab({
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
             >
-              <Sparkles className="h-3.5 w-3.5" /> All Recorded Dates
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>
+                {dateFilterMode === 'preset' && selectedPreset === 'all' && recordedDates.length > 0
+                  ? earliestRecorded === latestRecorded
+                    ? `All Recorded Dates · ${formatShortDay(earliestRecorded)}`
+                    : `All Recorded Dates · ${formatShortDay(earliestRecorded)} – ${formatShortDay(latestRecorded)}`
+                  : 'All Recorded Dates'}
+              </span>
             </button>
             <div className="relative">
               <button

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Calendar, RefreshCw } from 'lucide-react';
+import { formatLongDay, formatRange } from '@/lib/date-range';
 import type {
   DailyBehaviorLogRow,
   HourlyBirdMetrics,
@@ -184,13 +185,28 @@ export default function AllBirdsOverviewCard({
     return computed;
   }, [dayRows, eventsByBird, sensorByDate]);
 
+  const sortedDates = useMemo(() => [...activeDates].sort(), [activeDates]);
+  const dateRangeBadge = useMemo(() => {
+    if (sortedDates.length === 0) return null;
+    if (sortedDates.length === 1) return formatLongDay(sortedDates[0]);
+    return `${formatRange(sortedDates[0], sortedDates[sortedDates.length - 1])} · ${sortedDates.length} days`;
+  }, [sortedDates]);
+
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-      <div>
-        <h3 className="text-lg font-bold text-slate-900 tracking-tight">All Birds</h3>
-        <p className="mt-0.5 text-xs text-slate-500">
-          Percent of the time each bird was clearly seen. Select a row to see the details.
-        </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900 tracking-tight">All Birds</h3>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Percent of the time each bird was clearly seen. Select a row to see the details.
+          </p>
+        </div>
+        {!parentLoading && dateRangeBadge && (
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
+            <Calendar className="h-3.5 w-3.5 text-orange-500 shrink-0" />
+            <span>{dateRangeBadge}</span>
+          </span>
+        )}
       </div>
 
       {parentLoading || loading ? (
