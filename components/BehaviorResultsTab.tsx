@@ -687,6 +687,10 @@ export default function BehaviorResultsTab({
   const [logSearchQuery, setLogSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'overview' | 'detailed'>('overview');
   const [behaviorUnitMode, setBehaviorUnitMode] = useState<'percent' | 'duration'>('percent');
+  const [syncedBirdStatus, setSyncedBirdStatus] = useState<{
+    label: string;
+    tone: 'normal' | 'check' | 'insufficient';
+  } | null>(null);
   const [envChartFilter, setEnvChartFilter] = useState<'all' | 'temp_hum' | 'sound' | 'ammonia'>('all');
   const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
@@ -2207,9 +2211,10 @@ export default function BehaviorResultsTab({
               activeRangeDescription={rangeDesc}
               unitMode={behaviorUnitMode}
               onUnitModeChange={setBehaviorUnitMode}
+              onStatusComputed={setSyncedBirdStatus}
             />
             <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
-              {/* Detail Header Row with Status Badge */}
+              {/* Detail Header Row with Status Badge (synced to Table 4.3 + AM/PM persistence status) */}
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2.5">
                   <span
@@ -2221,12 +2226,19 @@ export default function BehaviorResultsTab({
                   </h3>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span
-                    className={`rounded-full px-3.5 py-1 text-xs font-bold text-white shadow-xs ${overallStatus === 'Normal' ? 'bg-emerald-500' : 'bg-amber-500'
+                  {syncedBirdStatus && (
+                    <span
+                      className={`rounded-full px-3.5 py-1 text-xs font-semibold whitespace-nowrap ${
+                        syncedBirdStatus.tone === 'insufficient'
+                          ? 'bg-slate-100 text-slate-600'
+                          : syncedBirdStatus.tone === 'check'
+                            ? 'bg-amber-100/90 text-amber-800'
+                            : 'bg-emerald-100/80 text-emerald-700'
                       }`}
-                  >
-                    {overallStatus}
-                  </span>
+                    >
+                      {syncedBirdStatus.label}
+                    </span>
+                  )}
                 </div>
               </div>
 

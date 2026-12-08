@@ -19,6 +19,7 @@ interface HourlyBehaviorLogsCardProps {
   refreshVersion?: number;
   unitMode?: 'percent' | 'duration';
   onUnitModeChange?: (mode: 'percent' | 'duration') => void;
+  onStatusComputed?: (status: { label: string; tone: 'normal' | 'check' | 'insufficient' } | null) => void;
 }
 
 const PERIOD_GROUPS: Array<{ key: 'MORNING' | 'MID-DAY' | 'AFTERNOON'; hours: number[] }> = [
@@ -70,6 +71,7 @@ export default function HourlyBehaviorLogsCard({
   refreshVersion = 0,
   unitMode: controlledUnitMode,
   onUnitModeChange,
+  onStatusComputed,
 }: HourlyBehaviorLogsCardProps) {
   const isMultiDay = activeDates.length > 1;
   const datesKey = useMemo(() => [...activeDates].sort().join(','), [activeDates]);
@@ -205,6 +207,25 @@ export default function HourlyBehaviorLogsCard({
       flaggedNames,
     };
   }, [isMultiDay, dayRows, hourRows, selectedBirdId]);
+
+  useEffect(() => {
+    if (!onStatusComputed) return;
+    if (parentLoading || loading || error || !overallSummary) {
+      onStatusComputed(null);
+      return;
+    }
+    if (!overallSummary.hasSufficientData) {
+      onStatusComputed({ label: 'Insufficient data', tone: 'insufficient' });
+    } else if (overallSummary.flaggedNames.length > 0) {
+      const n = overallSummary.flaggedNames.length;
+      onStatusComputed({
+        label: `${n} ${n === 1 ? 'item' : 'items'} to check`,
+        tone: 'check',
+      });
+    } else {
+      onStatusComputed({ label: 'All normal', tone: 'normal' });
+    }
+  }, [onStatusComputed, parentLoading, loading, error, overallSummary]);
 
   const renderMetricValue = (
     metrics: HourlyBirdMetrics | undefined,
