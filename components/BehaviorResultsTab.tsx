@@ -2187,7 +2187,8 @@ export default function BehaviorResultsTab({
         const avgHumPct = avgField(filteredIntervals.map((iv) => iv.humidityPct), 1);
         const avgNh3Ppm = avgField(filteredIntervals.map((iv) => iv.ammoniaPpm), 5);
         const avgSoundDb = avgField(filteredIntervals.map((iv) => iv.soundDb), 1);
-        const hourlyEnvSeries = filteredIntervals.map((iv) => ({
+        const hourlySource = chartSeriesIntervals.length > 0 ? chartSeriesIntervals : filteredIntervals;
+        const hourlyEnvSeries = hourlySource.map((iv) => ({
           label: iv.intervalLabel || iv.date,
           tempC: iv.tempC ?? null,
           humidityPct: iv.humidityPct ?? null,
