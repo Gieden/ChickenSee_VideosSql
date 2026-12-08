@@ -44,7 +44,9 @@ import {
   FileSpreadsheet,
   Bell,
   FlaskConical,
+  LayoutDashboard,
 } from 'lucide-react';
+import DashboardTab from '@/components/DashboardTab';
 import SensorLiveMonitoringTab from '@/components/SensorLiveMonitoringTab';
 import BehaviorResultsTab from '@/components/BehaviorResultsTab';
 import StaffAccountsTab from '@/components/StaffAccountsTab';
@@ -56,9 +58,9 @@ import StressAnalysisTab from '@/components/StressAnalysisTab';
 import { fetchHourlyBehaviorData } from '@/lib/hourly-behavior-client';
 import { useInactivityLogout } from '@/hooks/useInactivityLogout';
 
-type DashboardTab = 'sensors' | 'results' | 'stress' | 'datasets' | 'queue' | 'testing' | 'staff' | 'settings';
+type DashboardTab = 'dashboard' | 'sensors' | 'results' | 'stress' | 'datasets' | 'queue' | 'testing' | 'staff' | 'settings';
 
-const DASHBOARD_TABS: readonly DashboardTab[] = ['sensors', 'results', 'stress', 'datasets', 'queue', 'testing', 'staff', 'settings'];
+const DASHBOARD_TABS: readonly DashboardTab[] = ['dashboard', 'sensors', 'results', 'stress', 'datasets', 'queue', 'testing', 'staff', 'settings'];
 
 interface QueueItem {
   item_id: string;
@@ -1175,9 +1177,10 @@ function DetectionQueueList({
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<DashboardTab>('sensors');
+  const [activeTab, setActiveTab] = useState<DashboardTab>('dashboard');
   const [visitedTabs, setVisitedTabs] = useState<Record<DashboardTab, boolean>>({
-    sensors: true,
+    dashboard: true,
+    sensors: false,
     results: false,
     stress: false,
     datasets: false,
@@ -3046,6 +3049,10 @@ export default function DashboardPage() {
 
         <div className="mobile-nav-scroll mx-auto max-w-7xl border-t border-slate-200 px-2 sm:px-6">
           <nav aria-label="Main navigation" className="flex min-w-max gap-1 sm:gap-6">
+            <button onClick={() => handleTabChange('dashboard')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'dashboard' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
+              <LayoutDashboard className="h-4 w-4" />
+              <span>Dashboard</span>
+            </button>
             <button onClick={() => handleTabChange('sensors')} className={`flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition sm:gap-2 sm:px-0 sm:text-sm ${activeTab === 'sensors' ? 'border-orange-500 text-orange-700' : 'border-transparent text-slate-500 hover:border-orange-300 hover:text-orange-700'}`}>
               <Radio className="h-4 w-4" />
               <span>Sensor Monitoring</span>
@@ -3087,6 +3094,24 @@ export default function DashboardPage() {
 
       <main className="mx-auto max-w-7xl p-3 sm:p-6 lg:p-8">
 
+        {/* DEFAULT DASHBOARD TAB */}
+        <div className={activeTab === 'dashboard' ? 'block' : 'hidden'}>
+          <DashboardTab
+            key={dataVersion}
+            isActive={activeTab === 'dashboard'}
+            onInspectBird={(birdId, date) => {
+              setBehaviorFocusRequest({
+                birdId,
+                date: date || undefined,
+                nonce: Date.now(),
+              });
+              handleTabChange('results');
+            }}
+            onOpenSensors={() => handleTabChange('sensors')}
+            onOpenStressAnalysis={() => handleTabChange('stress')}
+          />
+        </div>
+
         {/* RESULTS TAB (kept mounted once visited to preserve filters across tab switches) */}
         {visitedTabs.results && (
           <div className={activeTab === 'results' ? 'block' : 'hidden'}>
@@ -3127,9 +3152,11 @@ export default function DashboardPage() {
 
 
         {/* UNIFIED SENSOR MONITORING TAB (Live Data Sensors + Recorded SQLite Data Sensors toggle) */}
-        <div className={activeTab === 'sensors' ? 'block' : 'hidden'}>
-          <SensorLiveMonitoringTab initialMode={sensorInitialMode} />
-        </div>
+        {visitedTabs.sensors && (
+          <div className={activeTab === 'sensors' ? 'block' : 'hidden'}>
+            <SensorLiveMonitoringTab initialMode={sensorInitialMode} />
+          </div>
+        )}
 
         {/* RESEARCH LOGS & DATASETS TAB (administrators only — kept mounted once visited) */}
         {isAdminUser && visitedTabs.datasets && (
