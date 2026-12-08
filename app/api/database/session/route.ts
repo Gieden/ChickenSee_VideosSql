@@ -12,7 +12,8 @@ import {
   querySensorTableData,
 } from '@/lib/db-viewer';
 import type { SensorAverages, SensorChartPoint, SensorHourOption, SensorTimeRange } from '@/lib/db-viewer';
-import { extractOfficialSessionFolder } from '@/lib/recording-template';
+
+const OFFICIAL_SESSION_FOLDER_RE = /rec_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d+/i;
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -68,7 +69,9 @@ export async function GET(req: NextRequest) {
   const databases = await listSyncedDatabases();
   const isSyntheticPath = (p?: string) => !p || p.includes('_unified');
   const realDatabases = databases.filter(
-    (d) => !isSyntheticPath(d.storagePath) && Boolean(extractOfficialSessionFolder(d.sessionFolder || d.storagePath)),
+    (d) =>
+      !isSyntheticPath(d.storagePath) &&
+      OFFICIAL_SESSION_FOLDER_RE.test(d.sessionFolder || d.storagePath || ''),
   );
 
   const dateMatch = targetFile.match(/(\d{4}-\d{2}-\d{2})/);
