@@ -27,22 +27,27 @@ function requireAdmin(req: NextRequest) {
   return { session, response: null };
 }
 
-async function discoverActiveDates(archivedSet: Set<string>): Promise<string[]> {
+async function discoverActiveDates(): Promise<string[]> {
   const discovered = new Set<string>();
   const addFromRecName = (name: string) => {
     const folder = extractOfficialSessionFolder(name);
-    if (!folder) return;
-    const m = folder.match(/^rec_(\d{4}-\d{2}-\d{2})_/i);
-    if (m) discovered.add(m[1]);
+    if (folder) {
+      const m = folder.match(/^rec_(\d{4}-\d{2}-\d{2})_/i);
+      if (m) discovered.add(m[1]);
+      return;
+    }
+    const direct = String(name || '').match(/rec_(\d{4}-\d{2}-\d{2})_\d{2}-\d{2}-\d{2}_\d+/i);
+    if (direct) discovered.add(direct[1]);
   };
 
-  // 1. Official paired sensor database folders
+  // 1. Official active paired sensor database folders (already filtered against pre-wipe archived cutoffs)
   try {
     const syncedDbs = await listSyncedDatabases({ includeArchived: false });
     for (const d of syncedDbs) {
       if (d.sessionFolder) addFromRecName(d.sessionFolder);
+      else if (d.storagePath) addFromRecName(d.storagePath);
     }
-  } catch {}
+  } catch { }
 
   // 2. Official processed cloud results (behavior_summary_rec_* and frame_log_rec_*)
   try {
@@ -62,12 +67,9 @@ async function discoverActiveDates(archivedSet: Set<string>): Promise<string[]> 
         addFromRecName(base.slice('frame_log_'.length, -'.json'.length));
       }
     }
-  } catch {}
+  } catch { }
 
-  return Array.from(discovered)
-    .filter((d) => !archivedSet.has(d))
-    .sort()
-    .reverse();
+  return Array.from(discovered).sort().reverse();
 }
 
 export async function GET(req: NextRequest) {
@@ -76,8 +78,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const archiveState = await listArchiveFilesAsync();
-    const archivedSet = new Set(archiveState.archivedDates);
-    const activeDates = await discoverActiveDates(archivedSet);
+    const activeDates = await discoverActiveDates();
 
     return NextResponse.json({
       success: true,
@@ -133,8 +134,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const archiveState = await listArchiveFilesAsync();
-    const activeDates = await discoverActiveDates(new Set(archiveState.archivedDates));
+    const activeDates = await discoverActiveDates();
 
     const result = await archiveDataByScope({
       scope,
@@ -158,7 +158,7 @@ export async function POST(req: NextRequest) {
       sqlPreview: result.sqlPreview,
       sqlContent: safeSqlContent,
       archivedDates: updated.archivedDates,
-      activeDates: await discoverActiveDates(new Set(updated.archivedDates)),
+      activeDates: await discoverActiveDates(),
       files: updated.files,
     });
   } catch (error) {

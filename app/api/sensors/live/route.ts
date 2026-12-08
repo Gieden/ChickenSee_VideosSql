@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { AUTH_COOKIE_NAME, verifySessionToken } from '@/lib/auth';
 import { SUPABASE_SENSOR_URL, SUPABASE_SENSOR_ANON_KEY } from '@/lib/supabase-sensor';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,11 @@ const PRUNE_INTERVAL_MS = 10 * 60 * 1000; // Check & prune previous-day data eve
 let lastPruneTimestamp = 0;
 
 export async function GET(req: NextRequest) {
+  const token = req.cookies.get(AUTH_COOKIE_NAME)?.value;
+  if (!verifySessionToken(token)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const { searchParams } = new URL(req.url);
     const limit = Math.min(250, Math.max(1, parseInt(searchParams.get('limit') || '50', 10)));

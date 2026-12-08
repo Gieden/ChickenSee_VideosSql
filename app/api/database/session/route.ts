@@ -19,6 +19,29 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
+// In-memory TTL cache for inspected SQLite session payloads (especially unified full-day views)
+// so re-opening or switching between Paired Recording / Sensor Telemetry tabs is instantaneous.
+const SESSION_CACHE_TTL_MS = 5 * 60 * 1000;
+const sessionResponseCache = new Map<string, { ts: number; body: Record<string, unknown> }>();
+
+function getCachedSession(key: string): Record<string, unknown> | null {
+  const hit = sessionResponseCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.ts > SESSION_CACHE_TTL_MS) {
+    sessionResponseCache.delete(key);
+    return null;
+  }
+  return hit.body;
+}
+
+function setCachedSession(key: string, body: Record<string, unknown>) {
+  if (sessionResponseCache.size >= 20) {
+    const oldest = sessionResponseCache.keys().next().value;
+    if (oldest) sessionResponseCache.delete(oldest);
+  }
+  sessionResponseCache.set(key, { ts: Date.now(), body });
+}
+
 /**
  * GET /api/database/session?file=<storagePath>&timeZone=<IANA zone>
  * GET /api/database/session?file=<storagePath>&hourStart=<ISO>&hourEnd=<ISO>&limit=50&offset=0
@@ -45,6 +68,25 @@ export async function GET(req: NextRequest) {
 
   if (!targetFile) {
     return NextResponse.json({ error: 'Missing "file" query parameter' }, { status: 400 });
+  }
+
+  const sessionCacheKey = JSON.stringify([
+    targetFile,
+    hourStartParam || '',
+    hourEndParam || '',
+    timeZone,
+    limitParam || '',
+    offsetParam || '',
+    searchParam,
+  ]);
+  const cachedPayload = getCachedSession(sessionCacheKey);
+  if (cachedPayload) {
+    return NextResponse.json(cachedPayload, {
+      headers: {
+        'Cache-Control': 'private, max-age=60',
+        'X-ChickenSee-Cache': 'HIT',
+      },
+    });
   }
 
   let hourRange: SensorTimeRange | undefined;
@@ -108,9 +150,9 @@ export async function GET(req: NextRequest) {
       const limit = limitParam ? parseInt(limitParam, 10) || 50 : 300;
       const offset = offsetParam ? parseInt(offsetParam, 10) || 0 : 0;
 
-      // Download & inspect all paired folders for this day in parallel batches of 4
-      for (let i = 0; i < dayDbs.length; i += 4) {
-        const batch = dayDbs.slice(i, i + 4);
+      // Download & inspect all paired folders for this day in parallel batches of 6
+      for (let i = 0; i < dayDbs.length; i += 6) {
+        const batch = dayDbs.slice(i, i + 6);
         const batchOut = await Promise.all(
           batch.map(async (meta) => {
             const srcPath = meta.localPath || meta.storagePath;
@@ -296,27 +338,27 @@ export async function GET(req: NextRequest) {
       const totalSize = dayDbs.reduce((s, d) => s + (d.size || 0), 0);
       const latestMeta = dayDbs[dayDbs.length - 1];
 
-      return NextResponse.json(
-        {
-          file: targetFile,
-          sessionLabel: `rec_${dateKey}_unified`,
-          sessionFolder: `${dayDbs.length} Paired Recording Folders (${latestMeta.dateLabel || dateKey})`,
-          sessionTime: '7:00 AM – 5:00 PM',
-          dateKey,
-          dateLabel: latestMeta.dateLabel || dateKey,
-          size: totalSize,
-          averages: mergedAverages,
-          chartPoints: mergedChartPoints,
-          hourOptions: mergedHourOptions,
-          tables: tableData,
+      const responsePayload = {
+        file: targetFile,
+        sessionLabel: `rec_${dateKey}_unified`,
+        sessionFolder: `${dayDbs.length} Paired Recording Folders (${latestMeta.dateLabel || dateKey})`,
+        sessionTime: '7:00 AM – 5:00 PM',
+        dateKey,
+        dateLabel: latestMeta.dateLabel || dateKey,
+        size: totalSize,
+        averages: mergedAverages,
+        chartPoints: mergedChartPoints,
+        hourOptions: mergedHourOptions,
+        tables: tableData,
+      };
+      setCachedSession(sessionCacheKey, responsePayload);
+
+      return NextResponse.json(responsePayload, {
+        headers: {
+          'Cache-Control': 'private, max-age=60',
+          'X-ChickenSee-Cache': 'MISS',
         },
-        {
-          headers: {
-            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-            Pragma: 'no-cache',
-          },
-        },
-      );
+      });
     } catch (error: any) {
       console.error('Error loading unified full-day session database:', error);
       return NextResponse.json(
@@ -388,27 +430,27 @@ export async function GET(req: NextRequest) {
 
     db.close();
 
-    return NextResponse.json(
-      {
-        file: selectedDbMeta.storagePath,
-        sessionLabel: selectedDbMeta.sessionLabel || null,
-        sessionFolder: selectedDbMeta.sessionFolder || null,
-        sessionTime: selectedDbMeta.sessionTime || null,
-        dateKey: selectedDbMeta.dateKey || null,
-        dateLabel: selectedDbMeta.dateLabel || null,
-        size: selectedDbMeta.size || 0,
-        averages,
-        chartPoints,
-        hourOptions,
-        tables: tableData,
+    const singlePayload = {
+      file: selectedDbMeta.storagePath,
+      sessionLabel: selectedDbMeta.sessionLabel || null,
+      sessionFolder: selectedDbMeta.sessionFolder || null,
+      sessionTime: selectedDbMeta.sessionTime || null,
+      dateKey: selectedDbMeta.dateKey || null,
+      dateLabel: selectedDbMeta.dateLabel || null,
+      size: selectedDbMeta.size || 0,
+      averages,
+      chartPoints,
+      hourOptions,
+      tables: tableData,
+    };
+    setCachedSession(sessionCacheKey, singlePayload);
+
+    return NextResponse.json(singlePayload, {
+      headers: {
+        'Cache-Control': 'private, max-age=60',
+        'X-ChickenSee-Cache': 'MISS',
       },
-      {
-        headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-          Pragma: 'no-cache',
-        },
-      },
-    );
+    });
   } catch (error: any) {
     console.error('Error loading full session database:', error);
     return NextResponse.json(
