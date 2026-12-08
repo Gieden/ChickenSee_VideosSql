@@ -2161,46 +2161,6 @@ export default function BehaviorResultsTab({
         );
       })()}
 
-      {/* Database Sync Banner (Overview Tab) */}
-      {viewMode === 'overview' && (
-        <div
-          className={`rounded-2xl border p-3.5 text-xs shadow-xs ${isLoading
-            ? 'border-amber-200/90 bg-amber-50/70 text-amber-950'
-            : 'border-emerald-200/90 bg-emerald-50/70 text-emerald-950'
-            }`}
-        >
-          <div className="flex items-center gap-2.5">
-            {isLoading ? (
-              <RotateCcw className="h-4 w-4 shrink-0 animate-spin text-amber-600" />
-            ) : (
-              <Radio className="h-4 w-4 shrink-0 text-emerald-600" />
-            )}
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="font-bold">
-                  {isLoading ? 'Fetching behavior and telemetry results…' : 'Recorded behavior and telemetry results'}
-                </p>
-                {isLoading ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                    Fetching data…
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                    <Check className="h-3 w-3 text-emerald-600" />
-                    Current database data
-                  </span>
-                )}
-              </div>
-              {isLoading && (
-                <p className="mt-1 text-[11px] text-slate-600">
-                  Please wait a few seconds while the system loads recorded behavior intervals and sensor telemetry.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ──────────────────────── 2. POTENTIAL STRESS REASON + HOURLY BEHAVIOR LOGS + DUAL-AXIS CHART (DETAILED RESULTS TAB) ──────────────────────── */}
       {viewMode === 'detailed' && (() => {
         const detailedDates = Array.from(new Set(filteredIntervals.map((iv) => iv.date))).sort();
