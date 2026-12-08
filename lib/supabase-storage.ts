@@ -278,35 +278,15 @@ export async function listStorageFiles(folder: string, search?: string): Promise
   const limit = 100;
 
   for (let offset = 0; ; offset += limit) {
-    let data: unknown = null;
-    let lastError: { message: string } | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const res = await bucket.list(folder, {
-          limit,
-          offset,
-          ...(search ? { search } : {}),
-          sortBy: { column: 'name', order: 'desc' },
-        });
-        if (!res.error) {
-          data = res.data;
-          lastError = null;
-          break;
-        }
-        lastError = res.error;
-        if (!/fetch failed|timeout|network|econnreset|etimedout/i.test(res.error.message || '')) {
-          break;
-        }
-      } catch (err) {
-        lastError = { message: err instanceof Error ? err.message : String(err) };
-      }
-      if (attempt < 2) {
-        await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
-      }
-    }
+    const { data, error } = await bucket.list(folder, {
+      limit,
+      offset,
+      ...(search ? { search } : {}),
+      sortBy: { column: 'name', order: 'desc' },
+    });
 
-    if (lastError) {
-      throw new Error(`Failed to list Supabase Storage folder "${folder}": ${lastError.message}`);
+    if (error) {
+      throw new Error(`Failed to list Supabase Storage folder "${folder}": ${error.message}`);
     }
 
     const objects = (data || []) as StorageObject[];
@@ -360,29 +340,6 @@ export async function downloadStorageFile(storagePath: string) {
     }
   }
 
-  // 2b. If requesting a unified or virtual sensors.sqlite path, check any local sensors.sqlite in candidateDirs
-  if (cleanPath.endsWith('sensors.sqlite')) {
-    for (const cDir of candidateDirs) {
-      const directSqlite = path.join(cDir, 'sensors.sqlite');
-      if (fs.existsSync(directSqlite)) {
-        return new Blob([fs.readFileSync(directSqlite)]);
-      }
-      try {
-        const entries = fs.readdirSync(cDir, { withFileTypes: true });
-        for (const entry of entries) {
-          if (entry.isDirectory()) {
-            const nestedSqlite = path.join(cDir, entry.name, 'sensors.sqlite');
-            if (fs.existsSync(nestedSqlite)) {
-              return new Blob([fs.readFileSync(nestedSqlite)]);
-            }
-          }
-        }
-      } catch {
-        // Ignore unreadable directory
-      }
-    }
-  }
-
   // 3. Fallback to Supabase Storage client (with versioned in-memory LRU cache to prevent redundant egress)
   const cachedBlob = getCachedDownload(storagePath);
   if (cachedBlob) {
@@ -392,13 +349,13 @@ export async function downloadStorageFile(storagePath: string) {
   const bucket = getStorageClient().storage.from(getBucketName());
   const { data, error } = await bucket.download(storagePath);
 
-  if (error && storagePath.endsWith('sensors.sqlite')) {
+  // Only use generic fallback SQLite paths for non-session root requests (never substitute another date's rec_* folder)
+  const isSpecificSessionDb = /databases\/rec_\d{4}-\d{2}-\d{2}_/i.test(storagePath);
+  if (error && storagePath.endsWith('sensors.sqlite') && !isSpecificSessionDb) {
     const fallbackPaths = [
       'databases/new/sensors.sqlite',
       'databases/sensors.sqlite',
       'databases/data/sensors.sqlite',
-      'databases/rec_2026-11-14_07-00-00_116084/sensors.sqlite',
-      'databases/rec_2026-11-05_10-09-13_763336/sensors.sqlite',
     ];
     for (const fbPath of fallbackPaths) {
       if (fbPath === storagePath) continue;
@@ -470,41 +427,7 @@ export async function listSyncedVideos(): Promise<SyncedFileMeta[]> {
   return [];
 }
 
-const LIST_SYNCED_DBS_TTL_MS = 60 * 1000;
-const syncedDatabasesCache = new Map<string, { ts: number; data: SyncedFileMeta[] }>();
-const syncedDatabasesInFlight = new Map<string, Promise<SyncedFileMeta[]>>();
-
-export function clearSyncedDatabasesCache() {
-  syncedDatabasesCache.clear();
-}
-
-export async function listSyncedDatabases(options?: { includeArchived?: boolean; forceRefresh?: boolean }): Promise<SyncedFileMeta[]> {
-  const cacheKey = options?.includeArchived ? 'all' : 'active';
-  if (!options?.forceRefresh) {
-    const cached = syncedDatabasesCache.get(cacheKey);
-    if (cached && Date.now() - cached.ts < LIST_SYNCED_DBS_TTL_MS) {
-      return cached.data;
-    }
-    const existing = syncedDatabasesInFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-  }
-
-  const run = listSyncedDatabasesImpl(options)
-    .then((data) => {
-      syncedDatabasesCache.set(cacheKey, { ts: Date.now(), data });
-      return data;
-    })
-    .finally(() => {
-      syncedDatabasesInFlight.delete(cacheKey);
-    });
-
-  syncedDatabasesInFlight.set(cacheKey, run);
-  return run;
-}
-
-async function listSyncedDatabasesImpl(options?: { includeArchived?: boolean }): Promise<SyncedFileMeta[]> {
+export async function listSyncedDatabases(options?: { includeArchived?: boolean }): Promise<SyncedFileMeta[]> {
   const files: SyncedFileMeta[] = [];
   const discoveredPaths = new Set<string>();
 
@@ -568,33 +491,13 @@ async function listSyncedDatabasesImpl(options?: { includeArchived?: boolean }):
     const listFolder = async (prefix: string): Promise<RawObject[]> => {
       const out: RawObject[] = [];
       for (let offset = 0; ; offset += limit) {
-        let data: unknown = null;
-        let lastError: { message: string } | null = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
-          try {
-            const res = await bucket.list(prefix, {
-              limit,
-              offset,
-              sortBy: { column: 'name', order: 'desc' },
-            });
-            if (!res.error) {
-              data = res.data;
-              lastError = null;
-              break;
-            }
-            lastError = res.error;
-            if (!/fetch failed|timeout|network|econnreset|etimedout/i.test(res.error.message || '')) {
-              break;
-            }
-          } catch (err) {
-            lastError = { message: err instanceof Error ? err.message : String(err) };
-          }
-          if (attempt < 2) {
-            await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
-          }
-        }
-        if (lastError) {
-          console.warn(`[supabase-storage] bucket.list("${prefix}") error:`, lastError.message);
+        const { data, error } = await bucket.list(prefix, {
+          limit,
+          offset,
+          sortBy: { column: 'name', order: 'desc' },
+        });
+        if (error) {
+          console.warn(`[supabase-storage] bucket.list("${prefix}") error:`, error.message);
           break;
         }
         const objects = (data || []) as RawObject[];
@@ -641,11 +544,10 @@ async function listSyncedDatabasesImpl(options?: { includeArchived?: boolean }):
         .map((e) => e.name.replace(/\/+$/, '')),
     );
 
-    // Also include any recording session folders discovered from results/frame_log_*.json (fetched once and reused below)
-    let cloudResultsCache: SyncedFileMeta[] | null = null;
+    // Also include any recording session folders discovered from results/frame_log_*.json
     try {
-      cloudResultsCache = await listStorageFiles('results');
-      for (const cf of cloudResultsCache) {
+      const cloudResultsForFolders = await listStorageFiles('results');
+      for (const cf of cloudResultsForFolders) {
         const base = (cf.pathname || cf.storagePath || '').split('/').pop() || '';
         const m = base.match(/(rec_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d+)/i);
         if (m) folderSet.add(m[1]);
@@ -653,9 +555,9 @@ async function listSyncedDatabasesImpl(options?: { includeArchived?: boolean }):
     } catch {}
 
     const folderNames = Array.from(folderSet);
-    // List sub-folders in gentle parallel batches of 4 to avoid socket/timeout exhaustion
-    for (let i = 0; i < folderNames.length; i += 4) {
-      const batch = folderNames.slice(i, i + 4);
+    // List sub-folders in parallel batches of 6
+    for (let i = 0; i < folderNames.length; i += 6) {
+      const batch = folderNames.slice(i, i + 6);
       await Promise.all(
         batch.map(async (folder) => {
           try {
@@ -669,8 +571,6 @@ async function listSyncedDatabasesImpl(options?: { includeArchived?: boolean }):
         }),
       );
     }
-    // Stash cloudResultsCache on local variable outside try via outer ref if needed
-    void cloudResultsCache;
   } catch {
     // Supabase unavailable or credentials missing; local files are already populated
   }

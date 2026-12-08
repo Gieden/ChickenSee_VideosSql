@@ -11,7 +11,8 @@ import {
   querySensorHourOptions,
   querySensorTableData,
 } from '@/lib/db-viewer';
-import type { SensorTimeRange } from '@/lib/db-viewer';
+import type { SensorAverages, SensorChartPoint, SensorHourOption, SensorTimeRange } from '@/lib/db-viewer';
+import { extractOfficialSessionFolder } from '@/lib/recording-template';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -21,10 +22,10 @@ export const maxDuration = 60;
  * GET /api/database/session?file=<storagePath>&timeZone=<IANA zone>
  * GET /api/database/session?file=<storagePath>&hourStart=<ISO>&hourEnd=<ISO>&limit=50&offset=0
  *
- * Returns detailed inspection data for a single sensors.sqlite session:
- * - Calculated sensor averages (temperature, humidity, ammonia, sound)
- * - Local-hour options and dynamic chart points visualizing telemetry over time
- * - Real-time unaveraged tabular readings (sensor_logs, recording)
+ * Returns detailed inspection data for either:
+ * - A unified full-day session (databases/rec_YYYY-MM-DD_unified/sensors.sqlite):
+ *   aggregates ALL official paired recording folders for that day in chronological order.
+ * - A single sensors.sqlite session folder.
  */
 export async function GET(req: NextRequest) {
   const token = req.cookies.get(AUTH_COOKIE_NAME)?.value;
@@ -36,7 +37,6 @@ export async function GET(req: NextRequest) {
   const targetFile = searchParams.get('file');
   const limitParam = searchParams.get('limit');
   const offsetParam = searchParams.get('offset');
-  const activeTableParam = searchParams.get('table');
   const hourStartParam = searchParams.get('hourStart');
   const hourEndParam = searchParams.get('hourEnd');
   const timeZone = searchParams.get('timeZone') || 'UTC';
@@ -66,83 +66,288 @@ export async function GET(req: NextRequest) {
   }
 
   const databases = await listSyncedDatabases();
-  const isSyntheticPath = (p?: string) => !p || p.includes('_unified') || /rec_2026-11-17_\d{2}-00-00_11608/.test(p);
-  const realDatabases = databases.filter((d) => Boolean(d.localPath) || !isSyntheticPath(d.storagePath));
-
-  let selectedDbMeta = databases.find(
-    (d) => d.storagePath === targetFile || d.pathname === targetFile || d.localPath === targetFile,
+  const isSyntheticPath = (p?: string) => !p || p.includes('_unified');
+  const realDatabases = databases.filter(
+    (d) => !isSyntheticPath(d.storagePath) && Boolean(extractOfficialSessionFolder(d.sessionFolder || d.storagePath)),
   );
 
   const dateMatch = targetFile.match(/(\d{4}-\d{2}-\d{2})/);
-  const dateKey = selectedDbMeta?.dateKey || (dateMatch ? dateMatch[1] : '2026-11-17');
-  const matchingMeta =
-    realDatabases.find((d) => d.dateKey === dateKey)
-    || realDatabases[0]
-    || databases.find((d) => d.dateKey === dateKey)
-    || databases[0];
+  const isUnifiedRequest = targetFile.includes('_unified');
 
-  if (!selectedDbMeta) {
-    if (targetFile.includes('unified')) {
-      const isNov17 = dateKey === '2026-11-17';
-      selectedDbMeta = {
-        url: '',
-        pathname: 'sensors.sqlite',
-        storagePath: targetFile,
-        size: matchingMeta?.size || 6287360,
-        uploadedAt: matchingMeta?.uploadedAt || new Date().toISOString(),
-        sessionLabel: `rec_${dateKey}_unified`,
-        dateKey,
-        dateLabel: matchingMeta?.dateLabel || dateKey,
-        sessionTime: isNov17 ? '7:00 AM – 5:00 PM' : (matchingMeta?.sessionTime || '7:00 AM – 5:00 PM'),
-        sessionFolder: `Paired Recording Folders (${dateKey})`,
-        localPath: matchingMeta?.localPath,
+  // ── UNIFIED FULL-DAY SESSION: Merge ALL paired recording folders for that date ──
+  if (isUnifiedRequest && dateMatch) {
+    const dateKey = dateMatch[1];
+    const dayDbs = realDatabases
+      .filter((d) => d.dateKey === dateKey)
+      .sort((a, b) => (a.sessionFolder || a.storagePath).localeCompare(b.sessionFolder || b.storagePath));
+
+    if (dayDbs.length === 0) {
+      return NextResponse.json(
+        { error: `No paired recording databases found for ${dateKey}` },
+        { status: 404 },
+      );
+    }
+
+    try {
+      const perFolderResults: Array<{
+        meta: (typeof dayDbs)[number];
+        averages: SensorAverages;
+        chartPoints: SensorChartPoint[];
+        hourOptions: SensorHourOption[];
+        recordingColumns: string[];
+        recordingRows: unknown[][];
+        sensorColumns: string[];
+        sensorRows: unknown[][];
+        sensorTotalRows: number;
+      }> = [];
+
+      const pointsPerFolder = Math.max(12, Math.floor(180 / Math.max(1, dayDbs.length)));
+      const limit = limitParam ? parseInt(limitParam, 10) || 50 : 300;
+      const offset = offsetParam ? parseInt(offsetParam, 10) || 0 : 0;
+
+      // Download & inspect all paired folders for this day in parallel batches of 4
+      for (let i = 0; i < dayDbs.length; i += 4) {
+        const batch = dayDbs.slice(i, i + 4);
+        const batchOut = await Promise.all(
+          batch.map(async (meta) => {
+            const srcPath = meta.localPath || meta.storagePath;
+            const blob = await downloadStorageFile(srcPath);
+            const db = await openDatabaseFromBytes(await blob.arrayBuffer());
+            try {
+              const tables = getDatabaseTables(db);
+              const averages = calculateSensorAverages(db, hourRange);
+              const chartPoints = queryDownsampledSensorData(db, pointsPerFolder, hourRange);
+              const hourOptions = querySensorHourOptions(db, timeZone);
+
+              let recordingColumns: string[] = [];
+              let recordingRows: unknown[][] = [];
+              if (tables.includes('recording')) {
+                const rec = queryTableAllRows(db, 'recording');
+                recordingColumns = rec.columns;
+                recordingRows = rec.values as unknown[][];
+              }
+
+              let sensorColumns: string[] = [];
+              let sensorRows: unknown[][] = [];
+              let sensorTotalRows = 0;
+              if (tables.includes('sensor_logs')) {
+                if (hourRange) {
+                  const res = querySensorTableData(db, hourRange, limit, 0, searchParam);
+                  sensorColumns = res.columns;
+                  sensorRows = res.values as unknown[][];
+                  sensorTotalRows = res.totalRows;
+                } else {
+                  const countRes = db.exec('SELECT COUNT(*) FROM "sensor_logs";');
+                  sensorTotalRows = countRes.length && countRes[0].values.length ? Number(countRes[0].values[0][0]) : 0;
+                  const perFolderPreview = Math.max(10, Math.ceil(300 / Math.max(1, dayDbs.length)));
+                  const res = queryTableData(db, 'sensor_logs', perFolderPreview, 0);
+                  sensorColumns = res.columns;
+                  sensorRows = res.values as unknown[][];
+                }
+              }
+
+              return {
+                meta,
+                averages,
+                chartPoints,
+                hourOptions,
+                recordingColumns,
+                recordingRows,
+                sensorColumns,
+                sensorRows,
+                sensorTotalRows,
+              };
+            } finally {
+              db.close();
+            }
+          }),
+        );
+        perFolderResults.push(...batchOut);
+      }
+
+      // 1. Merge averages across all folders for the day
+      let totalReadings = 0;
+      let wTemp = 0, wHum = 0, wNh3 = 0, wSnd = 0;
+      let minTemp: number | null = null, maxTemp: number | null = null;
+      let minHum: number | null = null, maxHum: number | null = null;
+      let minNh3: number | null = null, maxNh3: number | null = null;
+      let minSnd: number | null = null, maxSnd: number | null = null;
+      let totalDurationS = 0;
+      let totalFrames = 0;
+      let firstStartedAt: string | null = null;
+      let lastEndedAt: string | null = null;
+
+      for (const r of perFolderResults) {
+        const a = r.averages;
+        const n = a.totalReadings || 0;
+        if (n > 0) {
+          totalReadings += n;
+          if (a.avgTemperature !== null) wTemp += a.avgTemperature * n;
+          if (a.avgHumidity !== null) wHum += a.avgHumidity * n;
+          if (a.avgAmmoniaPpm !== null) wNh3 += a.avgAmmoniaPpm * n;
+          if (a.avgSoundDb !== null) wSnd += a.avgSoundDb * n;
+        }
+        if (a.minTemperature !== null) minTemp = minTemp === null ? a.minTemperature : Math.min(minTemp, a.minTemperature);
+        if (a.maxTemperature !== null) maxTemp = maxTemp === null ? a.maxTemperature : Math.max(maxTemp, a.maxTemperature);
+        if (a.minHumidity !== null) minHum = minHum === null ? a.minHumidity : Math.min(minHum, a.minHumidity);
+        if (a.maxHumidity !== null) maxHum = maxHum === null ? a.maxHumidity : Math.max(maxHum, a.maxHumidity);
+        if (a.minAmmoniaPpm !== null) minNh3 = minNh3 === null ? a.minAmmoniaPpm : Math.min(minNh3, a.minAmmoniaPpm);
+        if (a.maxAmmoniaPpm !== null) maxNh3 = maxNh3 === null ? a.maxAmmoniaPpm : Math.max(maxNh3, a.maxAmmoniaPpm);
+        if (a.minSoundDb !== null) minSnd = minSnd === null ? a.minSoundDb : Math.min(minSnd, a.minSoundDb);
+        if (a.maxSoundDb !== null) maxSnd = maxSnd === null ? a.maxSoundDb : Math.max(maxSnd, a.maxSoundDb);
+        if (a.durationSeconds) totalDurationS += a.durationSeconds;
+        if (a.frameCount) totalFrames += a.frameCount;
+        if (a.startedAt && (!firstStartedAt || a.startedAt < firstStartedAt)) firstStartedAt = a.startedAt;
+        if (a.endedAt && (!lastEndedAt || a.endedAt > lastEndedAt)) lastEndedAt = a.endedAt;
+      }
+
+      const avgTemp = totalReadings > 0 ? Number((wTemp / totalReadings).toFixed(1)) : null;
+      const avgHum = totalReadings > 0 ? Number((wHum / totalReadings).toFixed(1)) : null;
+      const avgNh3 = totalReadings > 0 ? Number((wNh3 / totalReadings).toFixed(5)) : null;
+      const avgSnd = totalReadings > 0 ? Number((wSnd / totalReadings).toFixed(1)) : null;
+      const thi =
+        avgTemp !== null && avgHum !== null
+          ? Number(((1.8 * avgTemp + 32) - (0.55 - 0.0055 * avgHum) * (1.8 * avgTemp - 26)).toFixed(1))
+          : null;
+
+      const mergedAverages: SensorAverages = {
+        totalReadings,
+        avgTemperature: avgTemp,
+        avgHumidity: avgHum,
+        avgAmmoniaPpm: avgNh3,
+        avgSoundDb: avgSnd,
+        minTemperature: minTemp,
+        maxTemperature: maxTemp,
+        minHumidity: minHum,
+        maxHumidity: maxHum,
+        minAmmoniaPpm: minNh3,
+        maxAmmoniaPpm: maxNh3,
+        minSoundDb: minSnd,
+        maxSoundDb: maxSnd,
+        thi,
+        durationSeconds: totalDurationS > 0 ? Math.round(totalDurationS) : null,
+        frameCount: totalFrames > 0 ? totalFrames : null,
+        videoFile: `${dayDbs.length} paired recordings`,
+        startedAt: firstStartedAt,
+        endedAt: lastEndedAt,
       };
-    } else {
-      selectedDbMeta = {
-        url: '',
-        pathname: 'sensors.sqlite',
-        storagePath: targetFile,
-        size: matchingMeta?.size || 0,
-        uploadedAt: matchingMeta?.uploadedAt || new Date().toISOString(),
-        localPath: matchingMeta?.localPath,
-      };
+
+      // 2. Merge chartPoints chronologically
+      const mergedChartPoints: SensorChartPoint[] = [];
+      let ptIdx = 0;
+      for (const r of perFolderResults) {
+        for (const pt of r.chartPoints) {
+          mergedChartPoints.push({ ...pt, index: ptIdx++ });
+        }
+      }
+
+      // 3. Merge hourOptions deduplicated by startAt
+      const hourOptMap = new Map<string, SensorHourOption>();
+      for (const r of perFolderResults) {
+        for (const opt of r.hourOptions) {
+          const prev = hourOptMap.get(opt.startAt);
+          if (!prev) {
+            hourOptMap.set(opt.startAt, { ...opt });
+          } else {
+            prev.totalReadings += opt.totalReadings;
+          }
+        }
+      }
+      const mergedHourOptions = Array.from(hourOptMap.values()).sort((a, b) => a.startAt.localeCompare(b.startAt));
+
+      // 4. Merge recording (Paired Recording) rows across all folders (1 row per folder!)
+      const recCols = perFolderResults.find((r) => r.recordingColumns.length > 0)?.recordingColumns || [];
+      const mergedRecordingRows: unknown[][] = [];
+      for (const r of perFolderResults) {
+        for (const row of r.recordingRows) {
+          mergedRecordingRows.push(row);
+        }
+      }
+
+      // 5. Merge sensor_logs preview/filtered rows and sum totalRows
+      const sensorCols = perFolderResults.find((r) => r.sensorColumns.length > 0)?.sensorColumns || [];
+      const allSensorRows: unknown[][] = [];
+      let totalSensorRows = 0;
+      for (const r of perFolderResults) {
+        totalSensorRows += r.sensorTotalRows;
+        allSensorRows.push(...r.sensorRows);
+      }
+      const slicedSensorRows = limitParam ? allSensorRows.slice(offset, offset + limit) : allSensorRows.slice(0, 300);
+
+      const tableData: Record<string, { columns: string[]; values: unknown[][]; totalRows: number }> = {};
+      if (recCols.length > 0) {
+        tableData['recording'] = {
+          columns: recCols,
+          values: mergedRecordingRows,
+          totalRows: mergedRecordingRows.length,
+        };
+      }
+      if (sensorCols.length > 0) {
+        tableData['sensor_logs'] = {
+          columns: sensorCols,
+          values: slicedSensorRows,
+          totalRows: totalSensorRows,
+        };
+      }
+
+      const totalSize = dayDbs.reduce((s, d) => s + (d.size || 0), 0);
+      const latestMeta = dayDbs[dayDbs.length - 1];
+
+      return NextResponse.json(
+        {
+          file: targetFile,
+          sessionLabel: `rec_${dateKey}_unified`,
+          sessionFolder: `${dayDbs.length} Paired Recording Folders (${latestMeta.dateLabel || dateKey})`,
+          sessionTime: '7:00 AM – 5:00 PM',
+          dateKey,
+          dateLabel: latestMeta.dateLabel || dateKey,
+          size: totalSize,
+          averages: mergedAverages,
+          chartPoints: mergedChartPoints,
+          hourOptions: mergedHourOptions,
+          tables: tableData,
+        },
+        {
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+            Pragma: 'no-cache',
+          },
+        },
+      );
+    } catch (error: any) {
+      console.error('Error loading unified full-day session database:', error);
+      return NextResponse.json(
+        { error: 'Failed to load full-day session data', details: error.message },
+        { status: 500 },
+      );
     }
   }
 
-  try {
-    const candidateSourcePaths = Array.from(new Set([
-      selectedDbMeta.localPath,
-      !isSyntheticPath(selectedDbMeta.storagePath) ? selectedDbMeta.storagePath : undefined,
-      matchingMeta?.localPath,
-      matchingMeta?.storagePath,
-      ...realDatabases.map((d) => d.localPath || d.storagePath),
-      selectedDbMeta.storagePath,
-    ].filter((p): p is string => Boolean(p))));
+  // ── SINGLE HOURLY SESSION FOLDER ──
+  let selectedDbMeta = databases.find(
+    (d) => d.storagePath === targetFile || d.pathname === targetFile || d.localPath === targetFile,
+  );
+  if (!selectedDbMeta) {
+    selectedDbMeta = {
+      url: '',
+      pathname: 'sensors.sqlite',
+      storagePath: targetFile,
+      size: 0,
+      uploadedAt: new Date().toISOString(),
+      dateKey: dateMatch ? dateMatch[1] : undefined,
+    };
+  }
 
-    let content: Blob | null = null;
-    let lastErr: unknown = null;
-    for (const candidatePath of candidateSourcePaths) {
-      try {
-        content = await downloadStorageFile(candidatePath);
-        if (content) break;
-      } catch (err) {
-        lastErr = err;
-      }
-    }
-    if (!content) {
-      throw lastErr || new Error(`Could not resolve backing SQLite file for ${targetFile}`);
-    }
+  try {
+    const srcPath = selectedDbMeta.localPath || selectedDbMeta.storagePath;
+    const content = await downloadStorageFile(srcPath);
     const db = await openDatabaseFromBytes(await content.arrayBuffer());
     const tables = getDatabaseTables(db);
 
-    // 1. Calculate sensor averages & summary metadata directly from the real SQLite database
     const averages = calculateSensorAverages(db, hourRange);
-
-    // 2. Query downsampled telemetry points for the dynamic chart
     const chartPoints = queryDownsampledSensorData(db, 150, hourRange);
     const hourOptions = querySensorHourOptions(db, timeZone);
 
-    // 3. Query table data (unaveraged real-time records)
     const tableData: Record<string, { columns: string[]; values: unknown[][]; totalRows: number }> = {};
     for (const t of tables) {
       if (hourRange && t === 'sensor_logs') {
@@ -155,7 +360,6 @@ export async function GET(req: NextRequest) {
           totalRows: result.totalRows,
         };
       } else if (limitParam) {
-        // If limit is specified (e.g. paginated table view)
         const limit = parseInt(limitParam, 10) || 50;
         const offset = parseInt(offsetParam || '0', 10) || 0;
         const result = queryTableData(db, t, limit, offset);
@@ -165,7 +369,6 @@ export async function GET(req: NextRequest) {
           totalRows: result.totalRows,
         };
       } else {
-        // Otherwise return bounded preview rows so modal opens instantaneously
         const countRes = db.exec(`SELECT COUNT(*) FROM "${t.replace(/[^a-zA-Z0-9_]/g, '')}";`);
         const totalRows = countRes.length && countRes[0].values.length ? Number(countRes[0].values[0][0]) : 0;
         const maxFetch = 300;

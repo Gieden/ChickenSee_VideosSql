@@ -1618,6 +1618,15 @@ export default function SqliteViewerTab() {
                                         );
                                       }
 
+                                      if (colName === 'duration_seconds') {
+                                        const secNum = isNum ? (cell as number) : Number(cell);
+                                        return (
+                                          <td key={ci} className="px-4 py-2 whitespace-nowrap font-mono text-slate-800 font-semibold">
+                                            {Number.isFinite(secNum) ? formatDuration(secNum) : String(cell)}
+                                          </td>
+                                        );
+                                      }
+
                                       // Video time formatting (avoid "Invalid Date")
                                       if (colName === 'video_time') {
                                         let vStr = String(cell);
@@ -1634,8 +1643,8 @@ export default function SqliteViewerTab() {
                                         );
                                       }
 
-                                      // Captured at / Recorded at timestamp formatting
-                                      if (colName.includes('at') || colName.includes('started') || colName.includes('ended')) {
+                                      // Captured at / Recorded at timestamp formatting (use endsWith('_at') so duration_seconds is never matched)
+                                      if (colName.endsWith('_at') || colName === 'started_at' || colName === 'ended_at' || colName === 'timestamp') {
                                         let timeFormatted = String(cell);
                                         try {
                                           const d = new Date(String(cell));
