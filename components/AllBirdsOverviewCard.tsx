@@ -32,6 +32,8 @@ interface AllBirdsOverviewCardProps {
   sensorByDate?: Record<string, SensorFallbackReading>;
   parentLoading?: boolean;
   refreshVersion?: number;
+  unitMode?: 'percent' | 'duration';
+  onUnitModeChange?: (mode: 'percent' | 'duration') => void;
   onSelectBirdDetails: (birdId: string, flaggedDate?: string | null) => void;
 }
 
@@ -73,13 +75,17 @@ export default function AllBirdsOverviewCard({
   sensorByDate = {},
   parentLoading = false,
   refreshVersion = 0,
+  unitMode: controlledUnitMode,
+  onUnitModeChange,
   onSelectBirdDetails,
 }: AllBirdsOverviewCardProps) {
   const datesKey = useMemo(() => [...activeDates].sort().join(','), [activeDates]);
   const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [unitMode, setUnitMode] = useState<'percent' | 'duration'>('percent');
+  const [internalUnitMode, setInternalUnitMode] = useState<'percent' | 'duration'>('percent');
+  const unitMode = controlledUnitMode ?? internalUnitMode;
+  const setUnitMode = onUnitModeChange ?? setInternalUnitMode;
   const lastRefreshRef = useRef<number>(refreshVersion);
 
   useEffect(() => {
@@ -151,18 +157,18 @@ export default function AllBirdsOverviewCard({
 
       const avgRaw = (fn: (m: HourlyBirdMetrics) => number) =>
         metricsList.reduce((s, item) => s + fn(item.m), 0) / metricsList.length;
-      const sumRaw = (fn: (m: HourlyBirdMetrics) => number) =>
-        metricsList.reduce((s, item) => s + fn(item.m), 0);
+      const avgInt = (fn: (m: HourlyBirdMetrics) => number) =>
+        Math.round(metricsList.reduce((s, item) => s + fn(item.m), 0) / metricsList.length);
       const round1 = (v: number) => Math.round(v * 10) / 10;
 
       const feedingPct = round1(avgRaw((m) => m.feedingPct));
       const drinkingPct = round1(avgRaw((m) => m.drinkingPct));
       const isolationPct = round1(avgRaw((m) => m.isolationPct));
       const reducedMovementPct = round1(avgRaw((m) => m.reducedMovementPct));
-      const feedingS = sumRaw((m) => m.feedingS);
-      const drinkingS = sumRaw((m) => m.drinkingS);
-      const isolationS = sumRaw((m) => m.isolationS);
-      const reducedMovementS = sumRaw((m) => m.reducedMovementS);
+      const feedingS = avgInt((m) => m.feedingS);
+      const drinkingS = avgInt((m) => m.drinkingS);
+      const isolationS = avgInt((m) => m.isolationS);
+      const reducedMovementS = avgInt((m) => m.reducedMovementS);
 
       // Flagging basis: Table 4.3 P5/P95 + 2-consecutive AM/PM persistence AND environmental-behavior
       // correlational analysis (Image 1) on sufficient days.
@@ -233,7 +239,7 @@ export default function AllBirdsOverviewCard({
           <p className="mt-0.5 text-xs text-slate-500">
             {unitMode === 'percent'
               ? 'Percent of the time each bird was clearly seen. Select a row to see the details.'
-              : 'Total recorded duration for each behavior. Select a row to see the details.'}
+              : 'Average recorded duration per day for each behavior. Select a row to see the details.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">

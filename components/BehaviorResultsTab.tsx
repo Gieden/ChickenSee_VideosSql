@@ -686,6 +686,7 @@ export default function BehaviorResultsTab({
   // Search query for the detailed log table
   const [logSearchQuery, setLogSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'overview' | 'detailed'>('overview');
+  const [behaviorUnitMode, setBehaviorUnitMode] = useState<'percent' | 'duration'>('percent');
   const [envChartFilter, setEnvChartFilter] = useState<'all' | 'temp_hum' | 'sound' | 'ammonia'>('all');
   const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
@@ -2149,6 +2150,8 @@ export default function BehaviorResultsTab({
             sensorByDate={sensorByDate}
             parentLoading={isLoading}
             refreshVersion={refreshKey}
+            unitMode={behaviorUnitMode}
+            onUnitModeChange={setBehaviorUnitMode}
             onSelectBirdDetails={(birdId, flaggedDate) => {
               setSelectedBirdId(birdId);
               if (flaggedDate) {
@@ -2205,6 +2208,8 @@ export default function BehaviorResultsTab({
               parentLoading={isLoading}
               refreshVersion={refreshKey}
               activeRangeDescription={rangeDesc}
+              unitMode={behaviorUnitMode}
+              onUnitModeChange={setBehaviorUnitMode}
             />
             <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-5">
               {/* Detail Header Row with Status Badge */}

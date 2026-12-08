@@ -17,6 +17,8 @@ interface HourlyBehaviorLogsCardProps {
   activeRangeDescription?: string;
   parentLoading?: boolean;
   refreshVersion?: number;
+  unitMode?: 'percent' | 'duration';
+  onUnitModeChange?: (mode: 'percent' | 'duration') => void;
 }
 
 const PERIOD_GROUPS: Array<{ key: 'MORNING' | 'MID-DAY' | 'AFTERNOON'; hours: number[] }> = [
@@ -37,8 +39,13 @@ function formatDateMedium(iso: string): string {
 
 function formatDurationCompact(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds));
-  const mins = Math.floor(safe / 60);
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
   const secs = safe % 60;
+  if (hrs > 0) {
+    if (mins === 0) return `${hrs}h`;
+    return `${hrs}h ${mins}m`;
+  }
   if (mins === 0) return `${secs}s`;
   if (secs === 0) return `${mins}m`;
   return `${mins}m ${secs}s`;
@@ -61,10 +68,14 @@ export default function HourlyBehaviorLogsCard({
   activeRangeDescription,
   parentLoading = false,
   refreshVersion = 0,
+  unitMode: controlledUnitMode,
+  onUnitModeChange,
 }: HourlyBehaviorLogsCardProps) {
   const isMultiDay = activeDates.length > 1;
   const datesKey = useMemo(() => [...activeDates].sort().join(','), [activeDates]);
-  const [unitMode, setUnitMode] = useState<'percent' | 'duration'>('percent');
+  const [internalUnitMode, setInternalUnitMode] = useState<'percent' | 'duration'>('percent');
+  const unitMode = controlledUnitMode ?? internalUnitMode;
+  const setUnitMode = onUnitModeChange ?? setInternalUnitMode;
   const [hourRows, setHourRows] = useState<HourlyBehaviorLogRow[]>([]);
   const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
