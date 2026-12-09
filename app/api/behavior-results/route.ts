@@ -14,7 +14,7 @@ import {
   parseTimestampMs,
   syncManifestFromCloud,
 } from '@/lib/data-archive';
-import { downloadStorageFile, listStorageFiles, listSyncedDatabases } from '@/lib/supabase-storage';
+import { downloadStorageFile, listStorageFiles, listSyncedDatabases, uploadStorageFile } from '@/lib/supabase-storage';
 import {
   extractOfficialSessionFolder,
   extractPairedSensorFolders,
@@ -271,6 +271,11 @@ async function loadSupabaseSlotAverages(dateStr: string, startH: number, endH: n
   return null;
 }
 
+const CLOUD_BEHAVIOR_INDEX_PATH = 'results/behavior_results_index.json';
+const MEMORY_RESPONSE_TTL_MS = 3 * 60 * 1000;
+const CLOUD_INDEX_TTL_MS = 5 * 60 * 1000;
+let behaviorFullResponseCache: { ts: number; body: Record<string, unknown> } | null = null;
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -278,6 +283,43 @@ export async function GET(req: NextRequest) {
     const reqStartDate = searchParams.get('startDate');
     const reqEndDate = searchParams.get('endDate');
     const forceRefresh = searchParams.get('refresh') === 'true';
+    const isUnfiltered = !reqDate && !reqStartDate && !reqEndDate;
+
+    if (forceRefresh) {
+      behaviorFullResponseCache = null;
+    }
+
+    if (isUnfiltered && !forceRefresh) {
+      if (behaviorFullResponseCache && Date.now() - behaviorFullResponseCache.ts < MEMORY_RESPONSE_TTL_MS) {
+        return NextResponse.json(behaviorFullResponseCache.body, {
+          headers: {
+            'Cache-Control': 'private, max-age=60, stale-while-revalidate=120',
+            'X-ChickenSee-Cache': 'MEM-HIT',
+          },
+        });
+      }
+      try {
+        const idxBlob = await downloadStorageFile(CLOUD_BEHAVIOR_INDEX_PATH);
+        const parsed = JSON.parse(await idxBlob.text());
+        if (
+          parsed &&
+          typeof parsed.generatedAt === 'number' &&
+          Date.now() - parsed.generatedAt < CLOUD_INDEX_TTL_MS &&
+          parsed.body?.success &&
+          Array.isArray(parsed.body.intervals)
+        ) {
+          behaviorFullResponseCache = { ts: parsed.generatedAt, body: parsed.body };
+          return NextResponse.json(parsed.body, {
+            headers: {
+              'Cache-Control': 'private, max-age=60, stale-while-revalidate=120',
+              'X-ChickenSee-Cache': 'CLOUD-INDEX-HIT',
+            },
+          });
+        }
+      } catch {
+        // Cloud index missing or expired — compute fresh below
+      }
+    }
 
     await syncManifestFromCloud();
     const archivedSet = getArchivedDatesSet();
@@ -413,7 +455,7 @@ export async function GET(req: NextRequest) {
             const mtimeMs = fs.statSync(fullPath).mtimeMs || 0;
             if (vid) liveLogs.set(vid, { localPath: fullPath, updatedMs: mtimeMs });
           }
-        } catch {}
+        } catch { }
       }
       try {
         const [summaryFiles, frameLogFiles, directRecFiles] = await Promise.all([
@@ -467,7 +509,7 @@ export async function GET(req: NextRequest) {
             });
           }
         }
-      } catch {}
+      } catch { }
 
       // Download active cloud/local behavior summaries in parallel batches of 8 for fast Vercel response
       const activeLiveEntries = Array.from(liveLogs.entries()).filter(([vid, meta]) => {
@@ -488,13 +530,13 @@ export async function GET(req: NextRequest) {
           batch.map(async ([vid, meta]) => {
             let rawText: string | null = null;
             if (meta.localPath && fs.existsSync(meta.localPath)) {
-              try { rawText = fs.readFileSync(meta.localPath, 'utf-8'); } catch {}
+              try { rawText = fs.readFileSync(meta.localPath, 'utf-8'); } catch { }
             }
             if (!rawText && meta.summaryCloudKey) {
-              try { rawText = await (await downloadStorageFile(meta.summaryCloudKey)).text(); } catch {}
+              try { rawText = await (await downloadStorageFile(meta.summaryCloudKey)).text(); } catch { }
             }
             if (!rawText && meta.cloudKey) {
-              try { rawText = await (await downloadStorageFile(meta.cloudKey)).text(); } catch {}
+              try { rawText = await (await downloadStorageFile(meta.cloudKey)).text(); } catch { }
             }
             return rawText ? { vid, meta, rawText } : null;
           }),
@@ -602,7 +644,7 @@ export async function GET(req: NextRequest) {
               }
             }
           }
-        } catch {}
+        } catch { }
       }
 
       const roundOpt = (val: number | null, digits: number) =>
@@ -874,24 +916,39 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(
-      {
-        success: true,
-        source: 'zampen_analytics.db + Supabase Storage + sensor_logs',
-        count: filtered.length,
-        availableDates,
-        archivedDates: Array.from(archivedSet),
-        sessionTimesByDate,
-        dayCoverageByDate,
-        videosByDate,
-        intervals: filtered,
+    const responseBody = {
+      success: true,
+      source: 'zampen_analytics.db + Supabase Storage + sensor_logs',
+      count: filtered.length,
+      availableDates,
+      archivedDates: Array.from(archivedSet),
+      sessionTimesByDate,
+      dayCoverageByDate,
+      videosByDate,
+      intervals: filtered,
+    };
+
+    if (isUnfiltered) {
+      behaviorFullResponseCache = { ts: Date.now(), body: responseBody };
+      try {
+        await uploadStorageFile(
+          CLOUD_BEHAVIOR_INDEX_PATH,
+          Buffer.from(JSON.stringify({ generatedAt: Date.now(), body: responseBody }), 'utf-8'),
+          'application/json',
+        );
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    return NextResponse.json(responseBody, {
+      headers: {
+        'Cache-Control': forceRefresh
+          ? 'no-store, no-cache, must-revalidate'
+          : 'private, max-age=60, stale-while-revalidate=120',
+        'X-ChickenSee-Cache': 'MISS',
       },
-      {
-        headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate',
-        },
-      },
-    );
+    });
   } catch (error: unknown) {
     return NextResponse.json(
       {

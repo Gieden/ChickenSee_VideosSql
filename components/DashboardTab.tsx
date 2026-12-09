@@ -74,9 +74,26 @@ export default function DashboardTab({
   const [sensorByDate, setSensorByDate] = useState<Record<string, DayEnvReading>>({});
   const [dayRows, setDayRows] = useState<DailyBehaviorLogRow[]>([]);
   const [latestSensor, setLatestSensor] = useState<LiveSensorPacket | null>(null);
+  const [sensorLoading, setSensorLoading] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  const loadLiveSensors = useCallback(async () => {
+    try {
+      const liveRes = await fetch('/api/sensors/live?limit=5', { cache: 'no-store' });
+      if (liveRes.ok) {
+        const liveJson = await liveRes.json();
+        if (liveJson?.success && Array.isArray(liveJson.data) && liveJson.data.length > 0) {
+          setLatestSensor(liveJson.data[0] as LiveSensorPacket);
+        }
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      setSensorLoading(false);
+    }
+  }, []);
 
   const loadDashboard = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) {
@@ -87,30 +104,16 @@ export default function DashboardTab({
     }
     setError(null);
 
+    // Fire live sensors independently so Sensor connectivity & Pen conditions appear in < 500ms
+    void loadLiveSensors();
+
     try {
-      // Fetch live sensor packet + behavior results in parallel
-      const [liveRes, behaviorRes] = await Promise.all([
-        fetch('/api/sensors/live?limit=5', { cache: 'no-store' }).catch(() => null),
-        fetch(
-          forceRefresh ? `/api/behavior-results?refresh=true&t=${Date.now()}` : '/api/behavior-results',
-          { cache: forceRefresh ? 'no-store' : 'default' },
-        ),
-      ]);
+      const behaviorRes = await fetch(
+        forceRefresh ? `/api/behavior-results?refresh=true&t=${Date.now()}` : '/api/behavior-results',
+        { cache: forceRefresh ? 'no-store' : 'default' },
+      );
 
-      // 1. Live sensor reading
-      let livePacket: LiveSensorPacket | null = null;
-      if (liveRes && liveRes.ok) {
-        try {
-          const liveJson = await liveRes.json();
-          if (liveJson?.success && Array.isArray(liveJson.data) && liveJson.data.length > 0) {
-            livePacket = liveJson.data[0] as LiveSensorPacket;
-          }
-        } catch {
-          // ignore
-        }
-      }
-
-      // 2. Behavior results & per-day environmental averages
+      // Behavior results & per-day environmental averages
       const behaviorJson = await behaviorRes.json();
       if (!behaviorRes.ok || !behaviorJson?.success) {
         throw new Error(behaviorJson?.error || `Failed to load dashboard data (${behaviorRes.status})`);
@@ -151,9 +154,6 @@ export default function DashboardTab({
         };
       }
 
-      // Strictly use live sensor packets ONLY (never fall back to recorded historical intervals)
-      setLatestSensor(livePacket);
-
       setAvailableDates(dates);
       setSensorByDate(envMap);
 
@@ -172,7 +172,7 @@ export default function DashboardTab({
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [loadLiveSensors]);
 
   useEffect(() => {
     void loadDashboard(false);
@@ -403,7 +403,7 @@ export default function DashboardTab({
                         : 'bg-slate-400'
                   }`}
                 />
-                <span>{loading ? 'Checking…' : ch.label}</span>
+                <span>{sensorLoading ? 'Checking…' : ch.label}</span>
               </p>
             </div>
           ))}

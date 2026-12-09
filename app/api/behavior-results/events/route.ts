@@ -249,6 +249,12 @@ export async function GET(req: NextRequest) {
   ).sort();
 
   if (targetDates.length === 0) {
+    if (rawDates.length > 0) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid date format. Expected YYYY-MM-DD.' },
+        { status: 400 },
+      );
+    }
     return NextResponse.json({
       success: true,
       dates: [],

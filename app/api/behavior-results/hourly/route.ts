@@ -19,8 +19,8 @@ export const runtime = 'nodejs';
 export const maxDuration = 30;
 
 // Server-side in-memory caches to keep Vercel invocations fast and Supabase Storage egress minimal.
-const RESPONSE_CACHE_TTL_MS = 60 * 1000; // 60s per exact datesKey
-const FILE_TEXT_CACHE_TTL_MS = 120 * 1000; // 2m per individual behavior_summary/frame_log file
+const RESPONSE_CACHE_TTL_MS = 3 * 60 * 1000; // 3m per exact datesKey
+const FILE_TEXT_CACHE_TTL_MS = 5 * 60 * 1000; // 5m per individual behavior_summary/frame_log file
 
 interface CachedHourlyResponse {
   ts: number;
@@ -266,7 +266,7 @@ export async function GET(req: NextRequest) {
         if (!parsed || !targetDateSet.has(parsed.date)) continue;
         sources.set(vid, { date: parsed.date, hour: parsed.hour, localPath: path.join(localFlDir, fname) });
       }
-    } catch {}
+    } catch { }
   }
 
   // 2. Cloud behavior_summary_* and frame_log_* for the requested date(s)
@@ -329,17 +329,17 @@ export async function GET(req: NextRequest) {
         if (!rawText && meta.localPath && fs.existsSync(meta.localPath)) {
           try {
             rawText = fs.readFileSync(meta.localPath, 'utf-8');
-          } catch {}
+          } catch { }
         }
         if (!rawText && meta.summaryCloudKey) {
           try {
             rawText = await (await downloadStorageFile(meta.summaryCloudKey)).text();
-          } catch {}
+          } catch { }
         }
         if (!rawText && meta.frameLogCloudKey) {
           try {
             rawText = await (await downloadStorageFile(meta.frameLogCloudKey)).text();
-          } catch {}
+          } catch { }
         }
         if (rawText) setCachedFileText(fileCacheKey, rawText);
         return { vid, date: meta.date, hour: meta.hour, rawText };

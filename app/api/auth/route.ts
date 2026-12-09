@@ -17,7 +17,7 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const username = String(body?.username ?? '').trim();
+    const username = String(body?.username ?? body?.email ?? '').trim();
     const password = String(body?.password ?? '');
 
     // Backward compatibility: a password-only request is treated as the master admin.
