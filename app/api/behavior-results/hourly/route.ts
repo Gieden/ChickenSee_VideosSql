@@ -317,11 +317,12 @@ export async function GET(req: NextRequest) {
     console.warn(`[behavior-results/hourly] Cloud listing failed:`, err);
   }
 
-  // Download summaries in parallel batches of 12 (reusing 2-minute per-file cache to avoid repeat Supabase egress)
+  // Download summaries in parallel batches of 6 (gentle on Windows sockets + reusing 5-minute per-file cache)
   const entries = Array.from(sources.entries());
   const downloaded: Array<{ vid: string; date: string; hour: number; rawText: string | null }> = [];
-  for (let i = 0; i < entries.length; i += 12) {
-    const batch = entries.slice(i, i + 12);
+  let failedDownloads = 0;
+  for (let i = 0; i < entries.length; i += 6) {
+    const batch = entries.slice(i, i + 6);
     const batchRes = await Promise.all(
       batch.map(async ([vid, meta]) => {
         const fileCacheKey = meta.summaryCloudKey || meta.frameLogCloudKey || meta.localPath || vid;
@@ -341,7 +342,11 @@ export async function GET(req: NextRequest) {
             rawText = await (await downloadStorageFile(meta.frameLogCloudKey)).text();
           } catch { }
         }
-        if (rawText) setCachedFileText(fileCacheKey, rawText);
+        if (rawText) {
+          setCachedFileText(fileCacheKey, rawText);
+        } else {
+          failedDownloads += 1;
+        }
         return { vid, date: meta.date, hour: meta.hour, rawText };
       }),
     );
@@ -630,11 +635,14 @@ export async function GET(req: NextRequest) {
     hours,
     days,
   };
-  if (responseCache.size > 60) {
-    const oldestKey = responseCache.keys().next().value;
-    if (oldestKey) responseCache.delete(oldestKey);
+  // Only cache complete responses so a transient dropped download never poisons the cache
+  if (failedDownloads === 0) {
+    if (responseCache.size > 60) {
+      const oldestKey = responseCache.keys().next().value;
+      if (oldestKey) responseCache.delete(oldestKey);
+    }
+    responseCache.set(cacheKey, { ts: Date.now(), payload });
   }
-  responseCache.set(cacheKey, { ts: Date.now(), payload });
 
   return NextResponse.json(payload, {
     headers: {

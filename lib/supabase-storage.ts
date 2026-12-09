@@ -312,7 +312,7 @@ export async function listStorageFiles(folder: string, search?: string): Promise
   return files;
 }
 
-export async function downloadStorageFile(storagePath: string) {
+export async function downloadStorageFile(storagePath: string): Promise<Blob> {
   // 1. Direct local file path check
   const cleanPath = storagePath.startsWith('local:') ? storagePath.slice(6) : storagePath;
   if (fs.existsSync(cleanPath)) {
@@ -347,7 +347,30 @@ export async function downloadStorageFile(storagePath: string) {
   }
 
   const bucket = getStorageClient().storage.from(getBucketName());
-  const { data, error } = await bucket.download(storagePath);
+  let data: Blob | null = null;
+  let error: { message: string; statusCode?: string | number } | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await bucket.download(storagePath);
+      if (!res.error && res.data) {
+        data = res.data;
+        error = null;
+        break;
+      }
+      error = res.error as { message: string; statusCode?: string | number } | null;
+      const msg = error?.message || '';
+      const code = Number(error?.statusCode);
+      // Do not retry genuine 400/404 Not Found errors — only retry transient network/timeout/5xx errors
+      if (code === 400 || code === 404 || (/not found|object not found/i.test(msg) && !/fetch failed|timeout|network/i.test(msg))) {
+        break;
+      }
+    } catch (err) {
+      error = { message: err instanceof Error ? err.message : String(err) };
+    }
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+    }
+  }
 
   // Only use generic fallback SQLite paths for non-session root requests (never substitute another date's rec_* folder)
   const isSpecificSessionDb = /databases\/rec_\d{4}-\d{2}-\d{2}_/i.test(storagePath);
@@ -370,11 +393,11 @@ export async function downloadStorageFile(storagePath: string) {
     }
   }
 
-  if (error) {
-    const statusCode = Number(error.statusCode);
+  if (error || !data) {
+    const statusCode = Number(error?.statusCode);
     throw new StorageDownloadError(
       storagePath,
-      error.message,
+      error?.message || 'Empty storage response',
       Number.isInteger(statusCode) ? statusCode : null,
     );
   }
@@ -552,7 +575,7 @@ export async function listSyncedDatabases(options?: { includeArchived?: boolean 
         const m = base.match(/(rec_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d+)/i);
         if (m) folderSet.add(m[1]);
       }
-    } catch {}
+    } catch { }
 
     const folderNames = Array.from(folderSet);
     // List sub-folders in parallel batches of 6
@@ -615,7 +638,7 @@ export async function listSyncedDatabases(options?: { includeArchived?: boolean 
             sessionProcessedMs.set(folderKey, ms);
           }
         }
-      } catch {}
+      } catch { }
     }
     try {
       const cloudResults = await listStorageFiles('results');
@@ -630,7 +653,7 @@ export async function listSyncedDatabases(options?: { includeArchived?: boolean 
           sessionProcessedMs.set(folderKey, ms);
         }
       }
-    } catch {}
+    } catch { }
   }
 
   const visibleList = Array.from(unique.values()).filter((f) => {
