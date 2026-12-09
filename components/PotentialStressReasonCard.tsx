@@ -542,7 +542,7 @@ export default function PotentialStressReasonCard({
                 {!hasSufficientData
                   ? 'Insufficient Data'
                   : isStress
-                    ? 'Might Be Potential Stress-Related Behavior'
+                    ? 'Potential Stress-Related Behavior'
                     : 'No Potential Stress-Related Behavior'}
               </h3>
               <p className="mt-0.5 text-xs text-slate-600">

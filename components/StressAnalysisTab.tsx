@@ -513,7 +513,7 @@ export default function StressAnalysisTab({ isActive = true, onInspectBird }: St
                   </div>
                   <div>
                     <h4 className="text-base font-bold text-amber-950">
-                      Might Be Potential Stress-Related Behavior
+                      Potential Stress-Related Behavior
                     </h4>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">

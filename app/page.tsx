@@ -1409,7 +1409,7 @@ export default function DashboardPage() {
       items.push({
         id: alert.id,
         category: 'Potential Stress',
-        title: `Might Be Potential Stress: ${alert.birdLabel}`,
+        title: `Potential Stress: ${alert.birdLabel}`,
         detail: `${alert.date} · ${alert.reasons.join(', ')} — click to view Detailed Results`,
         tone: 'warn',
         tab: 'results',
