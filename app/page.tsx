@@ -1233,32 +1233,8 @@ export default function DashboardPage() {
     });
   }, []);
 
-  // Egress & CPU-friendly 60s poll of latest sensor packet while tab is visible
-  useEffect(() => {
-    let cancelled = false;
-    const pollLatestSensor = async () => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      try {
-        const res = await fetch('/api/sensors/live?limit=1', { cache: 'no-store' });
-        if (!res.ok) return;
-        const json = await res.json();
-        if (!cancelled && json.success && Array.isArray(json.data) && json.data.length > 0) {
-          setLatestLiveSensor(json.data[0]);
-        }
-      } catch { }
-    };
-    pollLatestSensor();
-    const t = setInterval(pollLatestSensor, 60_000);
-    const onVis = () => {
-      if (document.visibilityState === 'visible') pollLatestSensor();
-    };
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      cancelled = true;
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, []);
+  // Live sensors are streamed directly via Supabase Realtime in Dashboard & Sensor Monitoring
+  // (removed redundant 60s /api/sensors/live background poll to keep Vercel invocations minimal).
 
   useEffect(() => {
     if (!notificationsOpen && !accountMenuOpen) return;
@@ -1732,29 +1708,20 @@ export default function DashboardPage() {
   }
 
   useEffect(() => {
-    fetchDatabaseData();
+    // Only fetch lightweight queue status on initial mount (each tab fetches its own data when visited)
     fetchQueueStatus();
-    fetchResults();
-  }, [fetchQueueStatus, fetchResults]);
+  }, [fetchQueueStatus]);
 
   useEffect(() => {
-    // CPU-friendly queue polling: pauses completely when tab is hidden,
-    // polls every 12s while actively processing on Queue tab, 30s while processing elsewhere, 60s when idle.
-    const pollInterval = activeTab === 'queue'
-      ? (queueStatus?.is_queueing ? 12_000 : 60_000)
-      : (queueStatus?.is_queueing ? 30_000 : 60_000);
+    // Minimal-CPU queue polling: pauses when hidden; 30s while actively processing on Video Logs tab, 3m otherwise.
+    const pollInterval = activeTab === 'queue' && queueStatus?.is_queueing ? 30_000 : 180_000;
     const queueTimer = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         fetchQueueStatus();
       }
     }, pollInterval);
-    const onVis = () => {
-      if (document.visibilityState === 'visible') fetchQueueStatus();
-    };
-    document.addEventListener('visibilitychange', onVis);
     return () => {
       clearInterval(queueTimer);
-      document.removeEventListener('visibilitychange', onVis);
     };
   }, [activeTab, fetchQueueStatus, queueStatus?.is_queueing]);
 
@@ -1800,16 +1767,7 @@ export default function DashboardPage() {
     };
   }, [selectedVideo?.pathname, router]);
 
-  useEffect(() => {
-    if (activeTab !== 'results') return;
-    fetchResults();
-    const refreshTimer = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        fetchResults();
-      }
-    }, 120_000);
-    return () => clearInterval(refreshTimer);
-  }, [activeTab, fetchResults]);
+  // BehaviorResultsTab manages its own 3-minute background poll; no duplicate parent polling needed.
 
   async function handleLogout() {
     try {

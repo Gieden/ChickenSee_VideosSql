@@ -506,8 +506,8 @@ function startWatcher() {
       log('READY', 'Initial scan complete. Watching for new or updated files...');
     });
 
-  // Periodic real-time heartbeat (every 15s): only syncs to cloud when queue state
-  // actually changes (ignoring timestamp-only rewrites) or while actively processing.
+  // Periodic real-time heartbeat (every 60s): only syncs to cloud when queue state
+  // actually changes (ignoring timestamp-only rewrites) to keep Vercel invocations minimal.
   const realtimeInterval = setInterval(async () => {
     try {
       await fetch('http://127.0.0.1:8000/queue?limit=500', {
@@ -521,7 +521,7 @@ function startWatcher() {
         enqueueUpload(candidatePath);
       }
     }
-  }, 15_000);
+  }, 60_000);
 
   process.on('SIGINT', () => {
     clearInterval(realtimeInterval);

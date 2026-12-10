@@ -198,6 +198,7 @@ export default function DashboardTab({
       )
       .subscribe();
 
+    // Only poll /api/sensors/live as a low-frequency fallback (every 120s) since Realtime WebSocket pushes live packets
     const timer = window.setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       try {
@@ -210,7 +211,7 @@ export default function DashboardTab({
       } catch {
         // ignore transient poll error
       }
-    }, 15000);
+    }, 120000);
 
     return () => {
       window.clearInterval(timer);

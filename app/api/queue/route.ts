@@ -41,50 +41,32 @@ function getQueueFreshness(
 }
 
 async function recoverCompletedHistory(items: any[]) {
+  // Zero-egress history recovery: derive completed official videos strictly from
+  // listStorageFiles('results', 'behavior_summary_') filenames instead of downloading
+  // hundreds of megabytes of frame_log JSONs on every /api/queue poll!
   if (!recoveredHistoryCache || recoveredHistoryCache.expiresAt <= Date.now()) {
-    const resultFiles = (await listStorageFiles('results'))
-      .filter((file) => file.pathname.toLowerCase().endsWith('.json') && file.pathname !== 'queue_status.json')
+    const summaryFiles = (await listStorageFiles('results', 'behavior_summary_'))
+      .filter((file) => file.pathname.startsWith('behavior_summary_') && file.pathname.toLowerCase().endsWith('.json'))
       .sort((first, second) => new Date(second.uploadedAt).getTime() - new Date(first.uploadedAt).getTime());
-    const recovered: any[] = [];
 
-    for (let offset = 0; offset < resultFiles.length; offset += 20) {
-      const batch = resultFiles.slice(offset, offset + 20);
-      const reports = await Promise.all(batch.map(async (file) => {
-        try {
-          const content = await downloadStorageFile(file.storagePath);
-          const report = JSON.parse(await content.text());
-          const videoFilename = typeof report.source_video === 'string' ? report.source_video : '';
-          const jobId = Number.isInteger(report.job_id) ? report.job_id : null;
-          const completedAt = typeof report.processed_at === 'string'
-            ? report.processed_at
-            : file.uploadedAt;
-          return videoFilename
-            ? {
-              item_id: `recovered-${file.pathname}`,
-              job_id: jobId,
-              video_filename: videoFilename.split(/[\\/]/).pop() || videoFilename,
-              status: 'COMPLETED',
-              progress_percent: 100,
-              frames: '—',
-              details: 'Recovered from the synchronized analysis report.',
-              created_at: completedAt,
-              completed_at: completedAt,
-            }
-            : null;
-        } catch (error) {
-          console.warn(`Could not recover queue history from "${file.pathname}":`, error);
-          return null;
-        }
-      }));
-
-      for (const report of reports) {
-        if (!report) continue;
-        recovered.push(report);
-      }
-    }
+    const recovered: any[] = summaryFiles.map((file) => {
+      const videoFilename = file.pathname
+        .slice('behavior_summary_'.length, -'.json'.length);
+      return {
+        item_id: `recovered-${file.pathname}`,
+        job_id: null,
+        video_filename: videoFilename,
+        status: 'COMPLETED',
+        progress_percent: 100,
+        frames: '—',
+        details: 'Synchronized analysis summary.',
+        created_at: file.uploadedAt,
+        completed_at: file.uploadedAt,
+      };
+    });
 
     recoveredHistoryCache = {
-      expiresAt: Date.now() + 60_000,
+      expiresAt: Date.now() + 5 * 60_000,
       items: recovered,
     };
   }

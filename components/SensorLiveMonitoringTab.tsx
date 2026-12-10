@@ -204,10 +204,10 @@ export default function SensorLiveMonitoringTab({
     };
   }, [fetchSensorLogs, fetchLimit]);
 
-  // Polling fallback — only runs when tab is visible (and slower when Realtime WebSocket is connected)
+  // Polling fallback — paused completely when Realtime WebSocket is connected (0 Vercel invocations!)
   useEffect(() => {
-    if (autoRefreshSec <= 0) return;
-    const effectiveMs = Math.max(autoRefreshSec, realtimeStatus === 'connected' ? 30 : 15) * 1000;
+    if (autoRefreshSec <= 0 || realtimeStatus === 'connected') return;
+    const effectiveMs = Math.max(autoRefreshSec, 30) * 1000;
     const timer = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         fetchSensorLogs();
